@@ -233,6 +233,8 @@ vignettes/*.pdf
 *.graphml
 *.gz
 *.ini
+# Project pytest configuration (tracked)
+!pytest.ini
 *.log
 *.out
 *.vrb
