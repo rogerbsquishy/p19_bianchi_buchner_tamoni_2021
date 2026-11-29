@@ -5,8 +5,8 @@ month-end at which the predictors are observed):
 
 - Forward rates ``f^(n)_t`` for n = 1, ..., 10 years (``Xexog`` in the provided
   code), from the Liu and Wu (2021) zero-coupon yields used in the paper
-  (default, ``BBT_YIELD_SOURCE=liu_wu``) or from Gurkaynak, Sack, and Wright
-  (2007) as a robustness check (``BBT_YIELD_SOURCE=gsw``).
+  (default, ``BBT_YIELD_SOURCE = "liu_wu"`` in ``settings.py``) or from
+  Gurkaynak, Sack, and Wright (2007) as a robustness check (``"gsw"``).
 - Macro predictors: the FRED-MD panel after its stationarity transformations
   (``X`` in the provided code), and the McCracken-Ng group of each series
   (``A`` in the provided code).
