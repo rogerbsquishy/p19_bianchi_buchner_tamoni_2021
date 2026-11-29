@@ -136,14 +136,16 @@ def task_pull():
 ##################################################################
 ## Replication of Bianchi, Buchner, and Tamoni (2021)
 ##################################################################
+# `doit` with no arguments runs only the replication (DOIT_CONFIG below). The
+# template's example tasks (CRSP pulls from WRDS, repo-rate charts, example
+# notebooks, LaTeX examples) can still be run by name.
 
-BBT_SKLEARN_MODELS = [
-    "HistoricalMean",
-    "PCA_fwd", "PLS_fwd", "Ridge_fwd", "Lasso_fwd", "ElasticNet_fwd", "RF_fwd", "ET_fwd",
-    "PCA_macro_fwd", "PLS_macro_fwd", "Ridge_macro_fwd", "Lasso_macro_fwd",
-    "ElasticNet_macro_fwd", "RF_macro_fwd", "ET_macro_fwd",
-]  # fmt: skip
-BBT_NN_MODELS = ["NN1Layer_fwd", "NN3LayerExog", "NN1LayerEnsemExog"]
+from bbt_models import sklearn_models
+from bbt_nn import NN_SPECS
+
+BBT_SKLEARN_MODELS = list(sklearn_models())
+BBT_NN_MODELS = list(NN_SPECS)
+BBT_ALL_MODELS = BBT_SKLEARN_MODELS + BBT_NN_MODELS
 BBT_DATASET = [
     DATA_DIR / f
     for f in [
@@ -153,13 +155,37 @@ BBT_DATASET = [
         "bbt_macro_groups.parquet",
     ]
 ]
+BBT_LOOKAHEAD_FLAG = "--BBT_NO_LOOKAHEAD=False"
+# Timing runs: (doit sub-task suffix, CLI flag, forecast dir, output suffix)
+BBT_TIMINGS = [
+    ("", "", "oos_forecasts", ""),
+    ("_lookahead", BBT_LOOKAHEAD_FLAG, "oos_forecasts_lookahead", "_lookahead"),
+]
+DOIT_CONFIG["default_tasks"] = [
+    "pull_bbt",
+    "build_bbt_dataset",
+    "data_summary",
+    "forecast_oos",
+    "evaluate_oos",
+    "portfolio",
+    "variable_importance",
+    "reconciliation",
+]
 
 
 def task_pull_bbt():
-    """Pull GSW zero-coupon yields and the FRED-MD macro panel"""
+    """Pull Liu-Wu and GSW yields, the FRED-MD macro panel, and USREC"""
+    yield {
+        "name": "liu_wu_yields",
+        "doc": "Liu and Wu (2021) zero-coupon yields (used in the paper)",
+        "actions": ["python ./src/settings.py", "python ./src/load_liu_wu.py"],
+        "targets": [DATA_DIR / "liu_wu_yields.parquet"],
+        "file_dep": ["./src/settings.py", "./src/load_liu_wu.py"],
+        "clean": [],
+    }
     yield {
         "name": "gsw_yields",
-        "doc": "Gurkaynak, Sack, and Wright (2007) yield curve from the Fed",
+        "doc": "Gurkaynak, Sack, and Wright (2007) yield curve (robustness)",
         "actions": ["python ./src/settings.py", "python ./src/load_fed_yield_curve.py"],
         "targets": [DATA_DIR / "fed_yield_curve.parquet"],
         "file_dep": ["./src/settings.py", "./src/load_fed_yield_curve.py"],
@@ -167,11 +193,12 @@ def task_pull_bbt():
     }
     yield {
         "name": "fred_md",
-        "doc": "FRED-MD (manual file, official URL, or rebuilt from FRED)",
+        "doc": "FRED-MD (manual file, official URL, or rebuilt from FRED) and USREC",
         "actions": ["python ./src/settings.py", "python ./src/pull_fred_md.py"],
         "targets": [
             DATA_DIR / "fred_md_raw.parquet",
             DATA_DIR / "fred_md_tcodes.parquet",
+            DATA_DIR / "usrec.parquet",
         ],
         "file_dep": [
             "./src/settings.py",
@@ -189,7 +216,7 @@ def task_build_bbt_dataset():
         "targets": BBT_DATASET,
         "file_dep": [
             "./src/build_bbt_dataset.py",
-            DATA_DIR / "fed_yield_curve.parquet",
+            DATA_DIR / "liu_wu_yields.parquet",
             DATA_DIR / "fred_md_raw.parquet",
             DATA_DIR / "fred_md_tcodes.parquet",
         ],
@@ -197,43 +224,121 @@ def task_build_bbt_dataset():
     }
 
 
+def task_data_summary():
+    """Data panel: summary statistics tables and coverage figure"""
+    return {
+        "actions": ["python ./src/data_summary.py"],
+        "targets": [
+            OUTPUT_DIR / "data_summary_returns.csv",
+            OUTPUT_DIR / "data_summary_macro.csv",
+            OUTPUT_DIR / "data_coverage.png",
+        ],
+        "file_dep": ["./src/data_summary.py", *BBT_DATASET],
+        "clean": True,
+    }
+
+
 def task_forecast_oos():
-    """Recursive out-of-sample forecasts, one sub-task per model"""
-    for model in BBT_SKLEARN_MODELS + BBT_NN_MODELS:
-        model_file = "bbt_nn.py" if model in BBT_NN_MODELS else "bbt_models.py"
+    """Out-of-sample forecasts, one sub-task per model and timing.
+
+    Models are restored from the committed cache in data_manual/forecasts/
+    when it matches the sample settings; set BBT_RETRAIN=True to re-estimate
+    everything (many hours for the networks; see README).
+    """
+    for suffix, flag, fdir, _ in BBT_TIMINGS:
+        for model in BBT_ALL_MODELS:
+            model_file = "bbt_nn.py" if model in BBT_NN_MODELS else "bbt_models.py"
+            cached = MANUAL_DATA_DIR / "forecasts" / fdir / f"{model}.parquet"
+            yield {
+                "name": f"{model}{suffix}",
+                "actions": [f"python ./src/forecast_oos.py --models {model} {flag}"],
+                "targets": [DATA_DIR / fdir / f"{model}.parquet"],
+                "file_dep": [
+                    "./src/forecast_oos.py",
+                    "./src/forecast_cache.py",
+                    f"./src/{model_file}",
+                    *BBT_DATASET,
+                    *([cached] if cached.exists() else []),
+                ],
+                "clean": True,
+                "verbosity": 2,
+            }
+
+
+def _forecast_deps(fdir):
+    return [DATA_DIR / fdir / f"{m}.parquet" for m in BBT_ALL_MODELS]
+
+
+def task_evaluate_oos():
+    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
         yield {
-            "name": model,
-            "actions": [f"python ./src/forecast_oos.py --models {model}"],
-            "targets": [DATA_DIR / "oos_forecasts" / f"{model}.parquet"],
-            "file_dep": [
-                "./src/forecast_oos.py",
-                f"./src/{model_file}",
-                *BBT_DATASET,
+            "name": f"r2oos{suffix}",
+            "actions": [f"python ./src/evaluate_oos.py {flag}"],
+            "targets": [
+                OUTPUT_DIR / f"table1_r2oos{out}.csv",
+                OUTPUT_DIR / f"table2_r2oos{out}.csv",
+                OUTPUT_DIR / f"table1_r2oos{out}.tex",
+                OUTPUT_DIR / f"table2_r2oos{out}.tex",
+                OUTPUT_DIR / f"r2oos_vs_paper{out}.csv",
+                OUTPUT_DIR / f"figure_r1_sse{out}.png",
             ],
+            "file_dep": ["./src/evaluate_oos.py", "./src/paper_tables.py",
+                         *_forecast_deps(fdir)],
             "clean": True,
             "verbosity": 2,
         }
 
 
-def task_evaluate_oos():
-    """R2OOS table and figure"""
-    return {
-        "actions": ["python ./src/evaluate_oos.py"],
-        "targets": [
-            OUTPUT_DIR / "bbt_r2oos.csv",
-            OUTPUT_DIR / "bbt_r2oos_pvalues.csv",
-            OUTPUT_DIR / "bbt_r2oos_table.tex",
-            OUTPUT_DIR / "bbt_cumulative_sse.png",
-        ],
-        "file_dep": [
-            "./src/evaluate_oos.py",
-            *[
-                DATA_DIR / "oos_forecasts" / f"{m}.parquet"
-                for m in BBT_SKLEARN_MODELS + BBT_NN_MODELS
+def task_portfolio():
+    """Table 5 / R3 Panel A (mean-variance CER) and Table 6 (Sharpe ratios)"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
+        yield {
+            "name": f"cer{suffix}",
+            "actions": [f"python ./src/portfolio.py {flag}"],
+            "targets": [
+                OUTPUT_DIR / f"table5_cer{out}.csv",
+                OUTPUT_DIR / f"table5_cer_corrigendum{out}.csv",
+                OUTPUT_DIR / f"table6_sharpe{out}.csv",
             ],
+            "file_dep": ["./src/portfolio.py", "./src/paper_tables.py",
+                         DATA_DIR / "usrec.parquet", *_forecast_deps(fdir)],
+            "clean": True,
+            "verbosity": 2,
+        }
+
+
+def task_variable_importance():
+    """Figure 5: gradient-based importance of the macro variables"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
+        yield {
+            "name": f"figure5{suffix}",
+            "actions": [f"python ./src/variable_importance.py {flag}"],
+            "targets": [OUTPUT_DIR / f"figure5_variable_importance{out}.png"],
+            "file_dep": ["./src/variable_importance.py",
+                         DATA_DIR / fdir / "Ensem1L_net.parquet"],
+            "clean": True,
+        }
+
+
+def task_reconciliation():
+    """Original vs. corrigendum: both timings against both papers"""
+    deps = [
+        OUTPUT_DIR / f"{name}{out}.csv"
+        for _, _, _, out in BBT_TIMINGS
+        for name in ("table1_r2oos", "table2_r2oos", "table5_cer",
+                     "table5_cer_corrigendum")
+    ]
+    return {
+        "actions": ["python ./src/reconciliation.py"],
+        "targets": [
+            OUTPUT_DIR / "reconciliation_r2oos.csv",
+            OUTPUT_DIR / "reconciliation_r2oos.tex",
+            OUTPUT_DIR / "reconciliation_cer.csv",
+            OUTPUT_DIR / "reconciliation_scatter.png",
         ],
+        "file_dep": ["./src/reconciliation.py", *deps],
         "clean": True,
-        "verbosity": 2,
     }
 
 

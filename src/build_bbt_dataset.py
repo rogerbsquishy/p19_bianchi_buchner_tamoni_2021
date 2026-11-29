@@ -3,8 +3,10 @@
 All variables are monthly and indexed by the *forecast origin* ``t`` (the
 month-end at which the predictors are observed):
 
-- Forward rates ``f^(n)_t`` for n = 1, ..., 10 years, from Gurkaynak, Sack, and
-  Wright (2007) zero-coupon yields (``Xexog`` in the provided code).
+- Forward rates ``f^(n)_t`` for n = 1, ..., 10 years (``Xexog`` in the provided
+  code), from the Liu and Wu (2021) zero-coupon yields used in the paper
+  (default, ``BBT_YIELD_SOURCE=liu_wu``) or from Gurkaynak, Sack, and Wright
+  (2007) as a robustness check (``BBT_YIELD_SOURCE=gsw``).
 - Macro predictors: the FRED-MD panel after its stationarity transformations
   (``X`` in the provided code), and the McCracken-Ng group of each series
   (``A`` in the provided code).
@@ -31,6 +33,7 @@ from settings import config
 DATA_DIR = Path(config("DATA_DIR"))
 SAMPLE_START = config("BBT_SAMPLE_START", default="1971-08")
 SAMPLE_END = config("BBT_SAMPLE_END", default="2017-12")
+YIELD_SOURCE = config("BBT_YIELD_SOURCE", default="liu_wu").lower()
 MATURITIES = (2, 3, 4, 5, 7, 10)
 N_FORWARDS = 10
 HORIZON = 12
@@ -129,7 +132,7 @@ def transform_fred_md(raw, info):
 
 
 def build_dataset(
-    daily_yields,
+    yields,
     fred_md_raw,
     fred_md_info,
     sample_start=SAMPLE_START,
@@ -139,6 +142,9 @@ def build_dataset(
 ):
     """Align forward rates, macro predictors, and excess returns.
 
+    ``yields`` are month-end zero yields ``y1, y2, ...`` in percent (see
+    ``monthly_yields`` for GSW and ``load_liu_wu`` for Liu-Wu).
+
     Macro series with any missing value inside the sample, or without a
     McCracken-Ng group, are dropped so that the panel is balanced.
 
@@ -147,7 +153,11 @@ def build_dataset(
     dict with DataFrames ``forwards`` (T x 10), ``macro`` (T x K),
     ``excess_returns`` (T x len(maturities)), and ``macro_groups`` (K x 2).
     """
-    yields = monthly_yields(daily_yields, max_maturity=max(N_FORWARDS, *maturities))
+    n_max = max(N_FORWARDS, *maturities)
+    yields = yields[[f"y{n}" for n in range(1, n_max + 1)]]
+    yields = yields.reindex(
+        pd.date_range(yields.index.min(), yields.index.max(), freq="ME")
+    )
     fwd = forward_rates(yields)[[f"f{n}" for n in range(1, N_FORWARDS + 1)]]
     xr = excess_returns(yields, maturities=maturities, horizon=horizon)
 
@@ -211,17 +221,29 @@ def load_dataset(data_dir=DATA_DIR):
     return {key: pd.read_parquet(data_dir / f) for key, f in DATASET_FILES.items()}
 
 
+def load_monthly_yields(source=YIELD_SOURCE, data_dir=DATA_DIR):
+    """Month-end zero yields from the chosen source (``liu_wu`` or ``gsw``)."""
+    if source == "liu_wu":
+        from load_liu_wu import load_liu_wu
+
+        return load_liu_wu(data_dir)
+    if source == "gsw":
+        from load_fed_yield_curve import load_fed_yield_curve
+
+        return monthly_yields(load_fed_yield_curve(Path(data_dir)), N_FORWARDS)
+    raise ValueError(f"BBT_YIELD_SOURCE must be 'liu_wu' or 'gsw', not {source!r}")
+
+
 if __name__ == "__main__":
-    from load_fed_yield_curve import load_fed_yield_curve
     from pull_fred_md import load_fred_md
 
-    daily = load_fed_yield_curve(DATA_DIR)
     raw, info = load_fred_md(DATA_DIR)
-    data = build_dataset(daily, raw, info)
+    data = build_dataset(load_monthly_yields(), raw, info)
     save_dataset(data)
     T = len(data["forwards"])
     K = data["macro"].shape[1]
     n_groups = data["macro_groups"]["group"].nunique()
+    print(f"Yield source: {YIELD_SOURCE}; macro source: {info['source'].iloc[0]}")
     print(
         f"Saved dataset: {T} months ({data['forwards'].index[0]:%Y-%m} to "
         f"{data['forwards'].index[-1]:%Y-%m}), {K} macro series in {n_groups} groups."

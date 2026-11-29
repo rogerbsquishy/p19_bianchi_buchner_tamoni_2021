@@ -1,22 +1,35 @@
-"""Forecasting models for the recursive out-of-sample exercise.
+"""Linear and tree forecasting models for the recursive out-of-sample exercise.
 
 Each model forecasts the vector of excess returns (one entry per maturity) for
 a single forecast origin, given a training window. Inputs follow the
 nomenclature of the provided replication code:
 
-- ``Xm``: macro predictors (FRED-MD), T x K. ``None`` for yields-only models.
+- ``Xm``: macro predictors (FRED-MD), T x K.
 - ``Xf``: forward rates, T x 10 (``Xexog`` in the provided code).
 - ``Y``: excess returns, T x M.
 
-Hyperparameters are chosen on a validation sample made of the last 15% of the
+Every model corresponds to one row of Table 1 / R1 (forward rates only) or
+Table 2 / R2 (macro variables plus forward rates). ``MODEL_ROWS`` in
+``paper_tables.py`` maps model names to the paper's row labels.
+
+Predictor sets (the ``inputs`` argument):
+
+- ``"fwd"``: the ten forward rates.
+- ``"macro_fwd"``: macro panel plus the ten forward rates ("using fwd rates
+  directly" in Table 2).
+- ``"macro_cp"``: macro panel plus the Cochrane-Piazzesi factor ("using CP
+  factor" in Table 2). The CP factor is the fitted value from regressing the
+  average excess return across maturities on the forward rates, estimated on
+  the training window only.
+
+Hyperparameters are chosen on a validation block made of the last 15% of the
 training window, as in ``ElasticNet_Exog_Plain`` and the Keras
-``validation_split=0.15`` used for the neural networks in ``NNFuncBib.py``.
+``validation_split=0.15`` in ``NNFuncBib.py``.
 
 Models expose
 
-- ``tune(Xm, Xf, Y) -> params`` (only for models with ``retune_every``; the
-  tree ensembles are re-tuned every ``HyperFreq`` months like the neural
-  networks, and use fixed hyperparameters in between),
+- ``tune(Xm, Xf, Y) -> params`` (tree ensembles only; re-tuned every
+  ``HyperFreq`` months like the neural networks and held fixed in between),
 - ``fit_predict(Xm_train, Xf_train, Y_train, xm_test, xf_test, params)``
   returning an array of shape (M,).
 
@@ -28,18 +41,18 @@ import warnings
 import numpy as np
 from sklearn.cross_decomposition import PLSRegression
 from sklearn.decomposition import PCA
-from sklearn.ensemble import ExtraTreesRegressor, RandomForestRegressor
-from sklearn.exceptions import ConvergenceWarning
-from sklearn.linear_model import (
-    ElasticNetCV,
-    LassoCV,
-    LinearRegression,
-    RidgeCV,
+from sklearn.ensemble import (
+    ExtraTreesRegressor,
+    GradientBoostingRegressor,
+    RandomForestRegressor,
 )
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.linear_model import ElasticNetCV, LassoCV, LinearRegression, RidgeCV
 from sklearn.model_selection import ParameterGrid, PredefinedSplit
 from sklearn.preprocessing import StandardScaler
 
 VAL_FRAC = 0.15
+INPUT_SETS = ("fwd", "macro_fwd", "macro_cp")
 
 
 def n_train_rows(n, val_frac=VAL_FRAC):
@@ -60,26 +73,63 @@ def predefined_split(n, val_frac=VAL_FRAC):
     return PredefinedSplit(test_fold.tolist())
 
 
-def design(Xm, Xf):
-    """Stack macro and forward-rate predictors (forwards only if Xm is None)."""
-    if Xm is None:
-        return Xf
-    return np.concatenate([Xm, Xf], axis=1)
-
-
 def _as_2d(x):
-    return np.asarray(x).reshape(1, -1)
+    return np.asarray(x, dtype=float).reshape(1, -1)
+
+
+def cp_factor(Xf_train, Y_train, Xf_apply):
+    """Cochrane-Piazzesi factor estimated on the training window.
+
+    Regresses the cross-maturity average excess return on a constant and the
+    forward rates, then returns the fitted values for each array in
+    ``Xf_apply``.
+
+    >>> rng = np.random.default_rng(0)
+    >>> Xf = rng.normal(size=(50, 3))
+    >>> Y = np.c_[Xf @ [1.0, 0, 0], Xf @ [1.0, 0, 0]]
+    >>> [round(float(v), 6) for v in cp_factor(Xf, Y, [Xf[:2]])[0]] == \
+        [round(float(v), 6) for v in Xf[:2, 0]]
+    True
+    """
+    ols = LinearRegression().fit(Xf_train, Y_train.mean(axis=1))
+    return [ols.predict(x) for x in Xf_apply]
+
+
+def build_inputs(inputs, Xm, Xf, Y, xm, xf):
+    """Raw (unscaled) training and test design matrices for a predictor set."""
+    xf = _as_2d(xf)
+    if inputs == "fwd":
+        return Xf, xf
+    xm = _as_2d(xm)
+    if inputs == "macro_fwd":
+        return np.c_[Xm, Xf], np.c_[xm, xf]
+    if inputs == "macro_cp":
+        cp_tr, cp_te = cp_factor(Xf, Y, [Xf, xf])
+        return np.c_[Xm, cp_tr], np.c_[xm, cp_te]
+    raise ValueError(f"inputs must be one of {INPUT_SETS}")
+
+
+def _suffix(inputs):
+    return {"fwd": "fwd", "macro_fwd": "macro_fwd", "macro_cp": "macro_cp"}[inputs]
+
+
+def _val_mse(y_true, y_pred):
+    return float(np.mean(np.square(y_true - y_pred)))
 
 
 class HistoricalMean:
-    """Benchmark: the average excess return over the training window."""
+    """Benchmark (expectations hypothesis): the training-window mean return."""
 
     name = "HistoricalMean"
-    uses_macro = False
     retune_every = None
 
     def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
         return Y.mean(axis=0)
+
+
+# ---------------------------------------------------------------------------
+# Penalized linear regressions (Panel B)
+# ---------------------------------------------------------------------------
 
 
 class _ScaledLinearCV:
@@ -87,35 +137,28 @@ class _ScaledLinearCV:
 
     retune_every = None
 
-    def __init__(self, uses_macro):
-        self.uses_macro = uses_macro
-        suffix = "macro_fwd" if uses_macro else "fwd"
-        self.name = f"{self.base_name}_{suffix}"
+    def __init__(self, inputs):
+        self.inputs = inputs
+        self.name = f"{self.base_name}_{_suffix(inputs)}"
 
     def _make_model(self, cv):
         raise NotImplementedError
 
     def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
-        # Scale macro and forward rates separately, as in the provided code
-        f_scaler = StandardScaler().fit(Xf)
-        Xtr, xte = f_scaler.transform(Xf), f_scaler.transform(_as_2d(xf))
-        if self.uses_macro:
-            m_scaler = StandardScaler().fit(Xm)
-            Xtr = np.concatenate([m_scaler.transform(Xm), Xtr], axis=1)
-            xte = np.concatenate([m_scaler.transform(_as_2d(xm)), xte], axis=1)
-
-        ps = predefined_split(len(Xtr))
+        X, x = build_inputs(self.inputs, Xm, Xf, Y, xm, xf)
+        scaler = StandardScaler().fit(X)
+        X, x = scaler.transform(X), scaler.transform(x)
+        ps = predefined_split(len(X))
         pred = np.full(Y.shape[1], np.nan)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=ConvergenceWarning)
             for k in range(Y.shape[1]):
-                model = self._make_model(ps).fit(Xtr, Y[:, k])
-                pred[k] = model.predict(xte)[0]
+                pred[k] = self._make_model(ps).fit(X, Y[:, k]).predict(x)[0]
         return pred
 
 
 class ElasticNetModel(_ScaledLinearCV):
-    """``ElasticNet_Exog_Plain`` from the provided code."""
+    """``ElasticNet_Exog_Plain`` from the provided code (default alpha path)."""
 
     base_name = "ElasticNet"
 
@@ -130,6 +173,8 @@ class ElasticNetModel(_ScaledLinearCV):
 
 
 class LassoModel(_ScaledLinearCV):
+    """Lasso with scikit-learn's default alpha path, as for the elastic net."""
+
     base_name = "Lasso"
 
     def _make_model(self, cv):
@@ -137,154 +182,258 @@ class LassoModel(_ScaledLinearCV):
 
 
 class RidgeModel(_ScaledLinearCV):
+    """Ridge with ``RidgeCV``'s default penalty grid (0.1, 1, 10).
+
+    The authors did not publish their ridge code. The provided elastic net uses
+    scikit-learn's defaults for the penalty path, so we assume the same for
+    ridge, chosen on the same validation block. With forward rates only, this
+    matches the published row within 3pp (corrigendum) and 2pp (original) on
+    average; a wide grid (``np.logspace(-3, 5, 50)``) shrinks far too much
+    (gaps of 16pp and 12pp).
+
+    Known gap: with the macro panel, no grid we tried matches both papers.
+    The default grid is closest to the corrigendum (gaps of 24-38pp) but
+    overfits badly under the original timing; grids up to 1000 do the
+    reverse. Near-OLS ridge on ~120 macro series is very sensitive to the
+    exact panel, so this row should be revisited with the official FRED-MD
+    vintage.
+    """
+
     base_name = "Ridge"
 
+    def __init__(self, inputs, alphas=(0.1, 1.0, 10.0)):
+        super().__init__(inputs)
+        self.alphas = alphas
+
     def _make_model(self, cv):
-        return RidgeCV(alphas=np.logspace(-3, 5, 50), cv=cv)
+        return RidgeCV(alphas=self.alphas, cv=cv)
 
 
-def _val_mse(y_true, y_pred):
-    return float(np.mean(np.square(y_true - y_pred)))
+# ---------------------------------------------------------------------------
+# Principal components and partial least squares (Panel A)
+# ---------------------------------------------------------------------------
 
 
-class PCARegression:
-    """OLS on principal components, number of components chosen on validation.
+def _pcs(X_fit, X_apply, k):
+    scaler = StandardScaler().fit(X_fit)
+    pca = PCA(n_components=k).fit(scaler.transform(X_fit))
+    return [pca.transform(scaler.transform(x)) for x in X_apply]
 
-    Yields-only: PCs of the forward rates (1 to ``max_fwd_pcs``).
-    Macro + yields: PCs of the macro panel (1 to ``max_macro_pcs``) plus the
-    first three PCs of the forward rates (level, slope, curvature).
+
+class PCAFwd:
+    """OLS on the first ``k`` principal components of the forward rates.
+
+    ``squared=True`` adds the squared components ("PCA-squared"). With
+    ``k = 10`` this is OLS on all forward rates, the Cochrane-Piazzesi
+    regression.
     """
 
     retune_every = None
 
-    def __init__(self, uses_macro, max_fwd_pcs=5, max_macro_pcs=10, n_fwd_pcs=3):
-        self.uses_macro = uses_macro
-        self.name = "PCA_macro_fwd" if uses_macro else "PCA_fwd"
-        self.max_fwd_pcs = max_fwd_pcs
-        self.max_macro_pcs = max_macro_pcs
-        self.n_fwd_pcs = n_fwd_pcs
-
-    @staticmethod
-    def _pcs(X_fit, X_apply, k):
-        scaler = StandardScaler().fit(X_fit)
-        pca = PCA(n_components=k).fit(scaler.transform(X_fit))
-        return [pca.transform(scaler.transform(x)) for x in X_apply]
-
-    def _features(self, Xm_fit, Xf_fit, Xm_list, Xf_list, k):
-        if self.uses_macro:
-            fm = self._pcs(Xm_fit, Xm_list, k)
-            ff = self._pcs(Xf_fit, Xf_list, self.n_fwd_pcs)
-            return [np.concatenate([a, b], axis=1) for a, b in zip(fm, ff)]
-        return self._pcs(Xf_fit, Xf_list, k)
+    def __init__(self, k, squared=False):
+        self.k, self.squared = k, squared
+        self.name = f"PCA{'sq' if squared else ''}{k}_fwd"
 
     def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
-        n_tr = n_train_rows(len(Y))
-        k_max = self.max_macro_pcs if self.uses_macro else self.max_fwd_pcs
-        k_max = min(k_max, (Xm if self.uses_macro else Xf).shape[1])
-        best_k, best_loss = 1, np.inf
-        for k in range(1, k_max + 1):
-            Xm_tr = Xm[:n_tr] if self.uses_macro else None
-            Xm_list = [Xm[:n_tr], Xm[n_tr:]] if self.uses_macro else None
-            F_tr, F_val = self._features(
-                Xm_tr, Xf[:n_tr], Xm_list, [Xf[:n_tr], Xf[n_tr:]], k
-            )
-            ols = LinearRegression().fit(F_tr, Y[:n_tr])
-            loss = _val_mse(Y[n_tr:], ols.predict(F_val))
-            if loss < best_loss:
-                best_k, best_loss = k, loss
-
-        Xm_list = [Xm, _as_2d(xm)] if self.uses_macro else None
-        F_all, f_test = self._features(Xm, Xf, Xm_list, [Xf, _as_2d(xf)], best_k)
-        return LinearRegression().fit(F_all, Y).predict(f_test)[0]
+        F, f = _pcs(Xf, [Xf, _as_2d(xf)], self.k)
+        if self.squared:
+            F, f = np.c_[F, F**2], np.c_[f, f**2]
+        return LinearRegression().fit(F, Y).predict(f)[0]
 
 
-class PLSModel:
-    """Partial least squares, one PLS1 regression per maturity."""
+class PCAMacro:
+    """Principal component regressions on the macro panel (Table 2, Panel A).
+
+    ``spec="first8"``: OLS on the first eight macro PCs ("PCA - first 8 PCs").
+    ``spec="ln"``: ``F1, F1^3, F3, F4, F8`` plus the CP factor, equation (8) of
+    Ludvigson and Ng (2009) ("PCA as in LN").
+
+    The paper does not say whether "first 8 PCs" includes the CP factor. We
+    tested both: without CP our R2OOS is within 8pp (corrigendum) and 4pp
+    (original) of the published row on average; with CP the gaps are 30pp and
+    13pp. So the first-8 row uses the macro PCs only.
+    """
 
     retune_every = None
 
-    def __init__(self, uses_macro, max_components=None):
-        self.uses_macro = uses_macro
-        self.name = "PLS_macro_fwd" if uses_macro else "PLS_fwd"
-        self.max_components = max_components or (10 if uses_macro else 5)
+    def __init__(self, spec):
+        if spec not in ("first8", "ln"):
+            raise ValueError("spec must be 'first8' or 'ln'")
+        self.spec = spec
+        self.name = "PCA8_macro" if spec == "first8" else "PCALN_macro_cp"
 
     def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
-        X = design(Xm if self.uses_macro else None, Xf)
-        x = design(_as_2d(xm) if self.uses_macro else None, _as_2d(xf))
-        n_tr = n_train_rows(len(Y))
-        k_max = min(self.max_components, X.shape[1])
+        F, f = _pcs(Xm, [Xm, _as_2d(xm)], 8)
+        if self.spec == "ln":
+            pick = lambda P: np.c_[P[:, [0]], P[:, [0]] ** 3, P[:, [2, 3, 7]]]
+            cp_tr, cp_te = cp_factor(Xf, Y, [Xf, _as_2d(xf)])
+            F, f = np.c_[pick(F), cp_tr], np.c_[pick(f), cp_te]
+        return LinearRegression().fit(F, Y).predict(f)[0]
+
+
+class PLSModel:
+    """Partial least squares with a fixed number of components (PLS1 per
+    maturity). Yields-only uses the forward rates; the macro version uses the
+    macro panel plus the CP factor, like the PCA rows of Table 2."""
+
+    retune_every = None
+
+    def __init__(self, k, inputs):
+        self.k, self.inputs = k, inputs
+        self.name = f"PLS{k}_{_suffix(inputs)}"
+
+    def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
+        X, x = build_inputs(self.inputs, Xm, Xf, Y, xm, xf)
+        k = min(self.k, X.shape[1])
         pred = np.full(Y.shape[1], np.nan)
         for j in range(Y.shape[1]):
-            best_k, best_loss = 1, np.inf
-            for k in range(1, k_max + 1):
-                pls = PLSRegression(n_components=k, scale=True)
-                pls.fit(X[:n_tr], Y[:n_tr, j])
-                loss = _val_mse(Y[n_tr:, j], pls.predict(X[n_tr:]).ravel())
-                if loss < best_loss:
-                    best_k, best_loss = k, loss
-            pls = PLSRegression(n_components=best_k, scale=True).fit(X, Y[:, j])
+            pls = PLSRegression(n_components=k, scale=True).fit(X, Y[:, j])
             pred[j] = pls.predict(x).ravel()[0]
         return pred
+
+
+# ---------------------------------------------------------------------------
+# Regression trees (Panel C)
+# ---------------------------------------------------------------------------
 
 
 class TreeEnsemble:
     """Random forest / extremely randomized trees (multi-output).
 
-    Hyperparameters (tree depth and share of features per split) are tuned on
-    the validation block every ``retune_every`` months and held fixed in
-    between, mirroring the ``HyperFreq`` logic used for the neural networks.
+    Tree depth and the share of features per split are tuned on the
+    validation block every ``retune_every`` months and held fixed in between.
     """
 
-    def __init__(self, kind, uses_macro, n_estimators=300, retune_every=48, n_jobs=1):
+    def __init__(self, kind, inputs, n_estimators=300, retune_every=48, n_jobs=1):
         if kind not in ("RF", "ET"):
             raise ValueError("kind must be 'RF' or 'ET'")
-        self.kind = kind
-        self.uses_macro = uses_macro
-        self.name = f"{kind}_{'macro_fwd' if uses_macro else 'fwd'}"
+        self.kind, self.inputs = kind, inputs
+        self.name = f"{kind}_{_suffix(inputs)}"
         self.n_estimators = n_estimators
         self.retune_every = retune_every
         self.n_jobs = n_jobs
         self.grid = list(
-            ParameterGrid({"max_depth": [2, 4, 6, 8], "max_features": [0.1, 0.33, 1.0]})
+            ParameterGrid(
+                {"max_depth": [2, 4, 8, None], "max_features": [0.1, 0.33, 1.0]}
+            )
         )
 
     def _make(self, params):
         cls = RandomForestRegressor if self.kind == "RF" else ExtraTreesRegressor
         return cls(
-            n_estimators=self.n_estimators,
-            random_state=0,
-            n_jobs=self.n_jobs,
-            **params,
+            n_estimators=self.n_estimators, random_state=0, n_jobs=self.n_jobs, **params
         )
 
     def tune(self, Xm, Xf, Y):
-        X = design(Xm if self.uses_macro else None, Xf)
+        X, _ = build_inputs(self.inputs, Xm, Xf, Y, Xm[-1], Xf[-1])
         n_tr = n_train_rows(len(Y))
-        losses = []
-        for params in self.grid:
-            model = self._make(params).fit(X[:n_tr], Y[:n_tr])
-            losses.append(_val_mse(Y[n_tr:], model.predict(X[n_tr:])))
+        losses = [
+            _val_mse(Y[n_tr:], self._make(p).fit(X[:n_tr], Y[:n_tr]).predict(X[n_tr:]))
+            for p in self.grid
+        ]
         return self.grid[int(np.argmin(losses))]
 
     def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
         if params is None:
             params = self.tune(Xm, Xf, Y)
-        X = design(Xm if self.uses_macro else None, Xf)
-        x = design(_as_2d(xm) if self.uses_macro else None, _as_2d(xf))
+        X, x = build_inputs(self.inputs, Xm, Xf, Y, xm, xf)
         return self._make(params).fit(X, Y).predict(x)[0]
 
 
+class GradientBoosting:
+    """Gradient boosted regression trees, one model per maturity.
+
+    Known gap: the corrigendum's yields-only booster has R2OOS around -65%
+    (Table R1), far below ours (about -5%). scikit-learn's untuned default
+    booster gets close to that row but is 18-27pp worse on the macro row,
+    where this tuned version matches within 3-8pp. We keep one consistent,
+    validation-tuned implementation for both tables.
+
+    Depth and learning rate are tuned on the validation block every
+    ``retune_every`` months (by average validation MSE across maturities); the
+    number of boosting rounds is picked at the same time from the staged
+    validation predictions.
+    """
+
+    def __init__(self, inputs, max_rounds=500, retune_every=48):
+        self.inputs = inputs
+        self.name = f"GBT_{_suffix(inputs)}"
+        self.max_rounds = max_rounds
+        self.retune_every = retune_every
+        self.grid = list(
+            ParameterGrid({"max_depth": [1, 2, 3], "learning_rate": [0.01, 0.1]})
+        )
+
+    def _make(self, params, n_estimators):
+        return GradientBoostingRegressor(
+            n_estimators=n_estimators, subsample=0.8, random_state=0, **params
+        )
+
+    def tune(self, Xm, Xf, Y):
+        X, _ = build_inputs(self.inputs, Xm, Xf, Y, Xm[-1], Xf[-1])
+        n_tr = n_train_rows(len(Y))
+        best = (np.inf, None)
+        for p in self.grid:
+            curves = []
+            for k in range(Y.shape[1]):
+                m = self._make(p, self.max_rounds).fit(X[:n_tr], Y[:n_tr, k])
+                curves.append(
+                    [_val_mse(Y[n_tr:, k], yp) for yp in m.staged_predict(X[n_tr:])]
+                )
+            curve = np.mean(curves, axis=0)
+            r = int(np.argmin(curve))
+            if curve[r] < best[0]:
+                best = (curve[r], {**p, "n_estimators": r + 1})
+        return best[1]
+
+    def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
+        if params is None:
+            params = self.tune(Xm, Xf, Y)
+        params = dict(params)
+        n_est = params.pop("n_estimators")
+        X, x = build_inputs(self.inputs, Xm, Xf, Y, xm, xf)
+        return np.array(
+            [
+                self._make(params, n_est).fit(X, Y[:, k]).predict(x)[0]
+                for k in range(Y.shape[1])
+            ]
+        )
+
+
 def sklearn_models():
-    """All non-neural-network models, keyed by name."""
-    models = [HistoricalMean()]
-    for uses_macro in (False, True):
-        models += [
-            PCARegression(uses_macro),
-            PLSModel(uses_macro),
-            RidgeModel(uses_macro),
-            LassoModel(uses_macro),
-            ElasticNetModel(uses_macro),
-            TreeEnsemble("RF", uses_macro),
-            TreeEnsemble("ET", uses_macro),
-        ]
+    """All non-neural-network models, keyed by name, in table order."""
+    models = [
+        HistoricalMean(),
+        # Table 1 / R1, Panel A
+        PCAFwd(10),
+        PCAFwd(5),
+        PCAFwd(3),
+        PCAFwd(5, squared=True),
+        PCAFwd(3, squared=True),
+        PLSModel(5, "fwd"),
+        PLSModel(3, "fwd"),
+        # Panel B
+        RidgeModel("fwd"),
+        LassoModel("fwd"),
+        ElasticNetModel("fwd"),
+        # Panel C
+        GradientBoosting("fwd"),
+        TreeEnsemble("RF", "fwd"),
+        TreeEnsemble("ET", "fwd"),
+        # Table 2 / R2, Panel A
+        PCAMacro("first8"),
+        PCAMacro("ln"),
+        PLSModel(8, "macro_cp"),
+        # Panel B
+        RidgeModel("macro_cp"),
+        LassoModel("macro_cp"),
+        ElasticNetModel("macro_cp"),
+        RidgeModel("macro_fwd"),
+        LassoModel("macro_fwd"),
+        ElasticNetModel("macro_fwd"),
+        # Panel C
+        GradientBoosting("macro_fwd"),
+        TreeEnsemble("RF", "macro_fwd"),
+        TreeEnsemble("ET", "macro_fwd"),
+    ]
     return {m.name: m for m in models}

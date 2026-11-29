@@ -7,7 +7,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bbt_models import ElasticNetModel, HistoricalMean, PCARegression, TreeEnsemble
+from bbt_models import (
+    ElasticNetModel,
+    GradientBoosting,
+    HistoricalMean,
+    PCAFwd,
+    PCAMacro,
+    PLSModel,
+    RidgeModel,
+    TreeEnsemble,
+    cp_factor,
+    sklearn_models,
+)
 from build_bbt_dataset import (
     build_dataset,
     excess_returns,
@@ -87,7 +98,8 @@ def test_transform_series_codes():
 
 def test_build_dataset_alignment_and_balancing():
     raw, info = _fake_fred_md()
-    data = build_dataset(_fake_daily_gsw(), raw, info, "1971-08", "2017-12")
+    yields = monthly_yields(_fake_daily_gsw())
+    data = build_dataset(yields, raw, info, "1971-08", "2017-12")
     fwd, macro, xr = data["forwards"], data["macro"], data["excess_returns"]
     assert fwd.index[0] == pd.Timestamp("1971-08-31")
     assert fwd.index[-1] == pd.Timestamp("2017-12-31")
@@ -103,7 +115,9 @@ def test_build_dataset_alignment_and_balancing():
 def test_build_dataset_rejects_end_without_future_returns():
     raw, info = _fake_fred_md()
     with pytest.raises(ValueError, match="Missing yields/returns"):
-        build_dataset(_fake_daily_gsw(), raw, info, "1971-08", "2020-12")
+        build_dataset(
+            monthly_yields(_fake_daily_gsw()), raw, info, "1971-08", "2020-12"
+        )
 
 
 def test_forecast_schedule_has_no_lookahead():
@@ -126,10 +140,10 @@ def test_r2_oos_and_clark_west():
     assert r2_oos(y, noise, bench) < 0
 
 
-def _synthetic_predictive_data(T=220, seed=0):
+def _synthetic_predictive_data(T=220, seed=0, n_macro=6):
     rng = np.random.default_rng(seed)
     Xf = rng.normal(size=(T, 10))
-    Xm = rng.normal(size=(T, 6))
+    Xm = rng.normal(size=(T, n_macro))
     beta = np.zeros((10, 2))
     beta[0] = [1.0, 2.0]
     Y = Xf @ beta + 0.5 * Xm[:, [0]] + 0.3 * rng.normal(size=(T, 2))
@@ -142,7 +156,7 @@ def test_elastic_net_beats_mean_on_predictable_data():
     origins, ends, refit = forecast_schedule(dates, "2012-01", horizon=12)
     origins, ends, refit = origins[:24], ends[:24], refit[:24]
     enet = run_sklearn_model(
-        ElasticNetModel(True), Xm, Xf, Y, origins, ends, refit, n_jobs=1
+        ElasticNetModel("macro_fwd"), Xm, Xf, Y, origins, ends, refit, n_jobs=1
     )
     mean = run_sklearn_model(
         HistoricalMean(), Xm, Xf, Y, origins, ends, refit, n_jobs=1
@@ -152,28 +166,74 @@ def test_elastic_net_beats_mean_on_predictable_data():
         assert r2_oos(Y[origins, k], enet[:, k], mean[:, k]) > 0.5
 
 
-def test_pca_and_trees_run():
-    Xm, Xf, Y = _synthetic_predictive_data(T=150)
+def test_linear_and_tree_models_run():
+    Xm, Xf, Y = _synthetic_predictive_data(T=150, n_macro=12)
     for model in (
-        PCARegression(False),
-        PCARegression(True),
-        TreeEnsemble("ET", True, n_estimators=20),
+        PCAFwd(10),
+        PCAFwd(3, squared=True),
+        PCAMacro("first8"),
+        PCAMacro("ln"),
+        PLSModel(3, "fwd"),
+        PLSModel(8, "macro_cp"),
+        RidgeModel("macro_cp"),
+        TreeEnsemble("ET", "macro_fwd", n_estimators=20),
+        GradientBoosting("fwd", max_rounds=30),
     ):
         pred = model.fit_predict(Xm[:120], Xf[:120], Y[:120], Xm[130], Xf[130])
-        assert pred.shape == (2,) and np.all(np.isfinite(pred))
+        assert pred.shape == (2,) and np.all(np.isfinite(pred)), model.name
+
+
+def test_model_registry_covers_paper_rows():
+    from bbt_nn import NN_SPECS
+    from paper_tables import TABLE1, TABLE2, all_rows
+
+    names = set(sklearn_models()) | set(NN_SPECS)
+    names |= {"NNavgEW_fwd", "NNavgVL_fwd", "NNavgEW_macro", "NNavgVL_macro"}
+    for table in (TABLE1, TABLE2):
+        for _, model, _, orig, corr in all_rows(table):
+            assert model in names, model
+            for vals in (orig, corr):
+                assert vals is None or len(vals) == 7
+
+
+def test_pca10_equals_ols_on_forwards():
+    from sklearn.linear_model import LinearRegression
+
+    Xm, Xf, Y = _synthetic_predictive_data(T=150)
+    pca = PCAFwd(10).fit_predict(Xm[:120], Xf[:120], Y[:120], Xm[130], Xf[130])
+    ols = LinearRegression().fit(Xf[:120], Y[:120]).predict(Xf[[130]])[0]
+    assert np.allclose(pca, ols)
+
+
+def test_cp_factor_uses_training_data_only():
+    _, Xf, Y = _synthetic_predictive_data(T=150)
+    a = cp_factor(Xf[:100], Y[:100], [Xf[100:101]])[0]
+    Y2 = Y.copy()
+    Y2[100:] += 100.0  # changing future returns must not change the factor
+    b = cp_factor(Xf[:100], Y2[:100], [Xf[100:101]])[0]
+    assert np.allclose(a, b)
 
 
 def test_neural_networks_run():
     torch = pytest.importorskip("torch")  # noqa: F841
-    from bbt_nn import NN_SPECS, aggregate_members, run_seed_path
+    from bbt_nn import aggregate_members, run_seed_path
 
     Xm, Xf, Y = _synthetic_predictive_data(T=120)
-    groups = np.array([1, 1, 2, 2, 3, 3])
+    groups = np.array([2, 1, 3, 1, 2, 3])
+    order = np.argsort(groups, kind="stable")
     origins = np.array([110, 111, 112])
     ends = origins - 11
     refit = np.array([True, False, False])
     grid = {"dropout": [0.1], "l1l2": [0.001]}
-    for name in NN_SPECS:
+    names = [
+        "NN1L3_fwd",
+        "NN3L543_fwd",
+        "NN3L_macro_direct",
+        "NN1L_macro_net",
+        "Ensem2L_direct",
+        "Ensem1L_net",
+    ]
+    for name in names:
         out = [
             run_seed_path(
                 name,
@@ -184,7 +244,7 @@ def test_neural_networks_run():
                 origins,
                 ends,
                 refit,
-                group_order=np.argsort(groups),
+                group_order=order,
                 group_sizes=[2, 2, 2],
                 param_grid=grid,
             )
@@ -192,6 +252,137 @@ def test_neural_networks_run():
         ]
         preds = np.stack([o[0] for o in out])
         losses = np.stack([o[1] for o in out])
-        assert preds.shape == (2, 3, 2) and np.all(np.isfinite(preds))
-        agg = aggregate_members(preds, losses, 1)
-        assert agg.shape == (3, 2)
+        assert preds.shape == (2, 3, 2) and np.all(np.isfinite(preds)), name
+        assert aggregate_members(preds, losses, 1).shape == (3, 2)
+        grads = out[0][2]
+        if name == "Ensem1L_net":
+            assert grads.shape == (3, 6, 2) and np.all(grads >= 0)
+        else:
+            assert grads is None
+
+
+def test_ensemble_gradients_follow_original_column_order():
+    pytest.importorskip("torch")
+    from bbt_nn import run_seed_path
+
+    rng = np.random.default_rng(0)
+    T = 160
+    Xm = rng.normal(size=(T, 4))
+    Xf = rng.normal(size=(T, 3))
+    # Only macro column 2 (group 1, placed last in the data) drives returns
+    Y = np.c_[2.0 * Xm[:, 2], 2.0 * Xm[:, 2]] + 0.05 * rng.normal(size=(T, 2))
+    groups = np.array([2, 2, 1, 3])
+    order = np.argsort(groups, kind="stable")
+    origins = np.array([150])
+    _, _, grads = run_seed_path(
+        "Ensem1L_net",
+        0,
+        Xm,
+        Xf,
+        Y,
+        origins,
+        origins - 11,
+        np.array([True]),
+        group_order=order,
+        group_sizes=[1, 2, 1],
+        param_grid={"dropout": [0.1], "l1l2": [0.001]},
+    )
+    assert int(np.argmax(grads[0].mean(axis=1))) == 2
+
+
+def test_forecast_combinations(tmp_path):
+    from evaluate_oos import add_combinations
+
+    idx = pd.date_range("2000-01-31", periods=4, freq="ME")
+    cols = ["xr2", "xr10"]
+    fc = {
+        "NN1L3_fwd": pd.DataFrame(1.0, index=idx, columns=cols),
+        "NN1L5_fwd": pd.DataFrame(3.0, index=idx, columns=cols),
+    }
+    for name, loss in (("NN1L3_fwd", 1.0), ("NN1L5_fwd", 3.0)):
+        np.savez(
+            tmp_path / f"{name}_members.npz",
+            origins=np.arange(4),
+            agg_val_loss=np.full(4, loss),
+        )
+    out = add_combinations(fc, forecast_dir=tmp_path)
+    assert np.allclose(out["NNavgEW_fwd"], 2.0)
+    # inverse-loss weights 1 and 1/3 -> (1 * 1 + 3 / 3) / (4 / 3) = 1.5
+    assert np.allclose(out["NNavgVL_fwd"], 1.5)
+
+
+def test_table_stars_only_for_positive_r2():
+    from evaluate_oos import _stars, table_frame
+    from paper_tables import TABLE1
+
+    assert _stars(-28.8, 0.01) == ""
+    assert _stars(5.0, 0.005) == "^{***}"
+    r2 = pd.DataFrame(
+        {c: [-5.0] for c in ["xr2", "xr3", "xr4", "xr5", "xr7", "xr10", "EW"]},
+        index=["Ridge_fwd"],
+    )
+    pv = r2 * 0 + 0.001
+    frame = table_frame(TABLE1, r2, pv)
+    assert frame.filter(like="p_").isna().all().all()
+
+
+def test_portfolio_weights_and_cer():
+    from portfolio import Allocation, dm_hln_pvalue, ewma_cov
+
+    e = np.array([[1.0], [1.0], [1.0]])
+    assert np.allclose(ewma_cov(e, t=2, gap=0), [[1.0]])
+    assert ewma_cov(e, t=0, gap=1) is None
+
+    rng = np.random.default_rng(0)
+    T = 300
+    idx = pd.date_range("1980-01-31", periods=T, freq="ME")
+    mats = ["xr2", "xr3", "xr4", "xr5", "xr7", "xr10"]
+    signal = rng.normal(size=(T, 1)) * np.ones((1, 6))
+    realized = pd.DataFrame(
+        signal + 0.3 * rng.normal(size=(T, 6)), index=idx, columns=mats
+    )
+    oos = slice(150, None)
+    perfect = realized.copy() * np.nan
+    perfect.iloc[oos] = signal[oos]
+    bench = realized.copy() * np.nan
+    bench.iloc[oos] = 0.0
+    alloc = Allocation({"HistoricalMean": bench, "good": perfect}, realized)
+    cer, p = alloc.cer("good", "10y")
+    assert cer > 0 and p < 0.05
+    assert dm_hln_pvalue(-np.ones(50) + 0.01 * rng.normal(size=50)) > 0.95
+
+
+def test_forecast_cache_round_trip(tmp_path):
+    from forecast_cache import restore, save
+
+    run_dir = tmp_path / "_data" / "oos_forecasts"
+    run_dir.mkdir(parents=True)
+    root = tmp_path / "cache"
+    idx = pd.date_range("2000-01-31", periods=3, freq="ME")
+    fc = pd.DataFrame({"xr2": [1.0, 2.0, 3.0]}, index=idx)
+    fc.to_parquet(run_dir / "NN1L3_fwd.parquet")
+    np.savez(
+        run_dir / "NN1L3_fwd_members.npz",
+        member_preds=np.zeros((20, 3, 1)),
+        agg_val_loss=np.ones(3),
+        origins=np.arange(3),
+        n_mc=np.array(20),
+        n_avg=np.array(5),
+    )
+    settings = {"BBT_SAMPLE_END": "2017-12"}
+    manifest = save(run_dir, {"BBT_NO_LOOKAHEAD": True}, settings=settings, root=root)
+    assert manifest["models"]["NN1L3_fwd"] == {"n_mc": 20, "n_avg": 5}
+    cached = np.load(root / "oos_forecasts" / "NN1L3_fwd_members.npz")
+    assert "member_preds" not in cached.files  # large arrays are not committed
+
+    fresh = tmp_path / "fresh" / "oos_forecasts"
+    assert restore("NN1L3_fwd", fresh, settings, root=root, retrain=False)
+    restored = pd.read_parquet(fresh / "NN1L3_fwd.parquet")
+    pd.testing.assert_frame_equal(restored, fc, check_freq=False)
+    assert (fresh / "NN1L3_fwd_members.npz").exists()
+    # A different sample, the retrain flag, or a missing model all bypass the cache
+    assert not restore(
+        "NN1L3_fwd", fresh, {"BBT_SAMPLE_END": "2024-12"}, root=root, retrain=False
+    )
+    assert not restore("NN1L3_fwd", fresh, settings, root=root, retrain=True)
+    assert not restore("Ridge_fwd", fresh, settings, root=root, retrain=False)

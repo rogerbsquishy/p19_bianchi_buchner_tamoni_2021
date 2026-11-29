@@ -1,8 +1,9 @@
 """Metadata for the FRED-MD macro panel (McCracken and Ng, 2016).
 
 Bianchi, Buchner, and Tamoni (2021) use the FRED-MD database as their set of
-macroeconomic predictors. Their group-ensemble neural network
-(``NN1LayerEnsemExog`` in the provided replication code) needs each series to be
+macroeconomic predictors. Their group-ensemble neural networks
+(``NN1LayerEnsemExog`` in the provided replication code, ``Ensem*`` in
+``bbt_nn.py``) need each series to be
 assigned to one of the eight McCracken-Ng groups:
 
     1. Output and income
