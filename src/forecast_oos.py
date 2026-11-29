@@ -54,13 +54,12 @@ from build_bbt_dataset import HORIZON, load_dataset
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
-OOS_START = config("BBT_OOS_START", default="1989-01")
-HYPER_FREQ = config("BBT_HYPER_FREQ", default=48, cast=int)
-NN_NMC = config("BBT_NN_NMC", default=100, cast=int)
-NN_NAVG = config("BBT_NN_NAVG", default=10, cast=int)
+OOS_START = config("BBT_OOS_START")
+HYPER_FREQ = config("BBT_HYPER_FREQ", cast=int)
+NN_NMC = config("BBT_NN_NMC", cast=int)
+NN_NAVG = config("BBT_NN_NAVG", cast=int)
 NO_LOOKAHEAD = config(
     "BBT_NO_LOOKAHEAD",
-    default=True,
     cast=lambda v: str(v).lower() in ("1", "true", "yes"),
 )
 N_JOBS = config("BBT_N_JOBS", default=-1, cast=int)

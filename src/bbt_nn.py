@@ -54,7 +54,6 @@ from settings import config
 
 NO_LOOKAHEAD = config(
     "BBT_NO_LOOKAHEAD",
-    default=True,
     cast=lambda v: str(v).lower() in ("1", "true", "yes"),
 )
 # Multiplier applied to the targets before training (predictions are divided
@@ -62,7 +61,7 @@ NO_LOOKAHEAD = config(
 # provided code does not show the units the authors used, and with the fixed
 # L1/L2 penalty grid the units change the effective regularization. Kept at 1
 # (percent) by default; see the README for what 0.01 does to the results.
-TARGET_SCALE = config("BBT_NN_TARGET_SCALE", default=1.0, cast=float)
+TARGET_SCALE = config("BBT_NN_TARGET_SCALE", cast=float)
 VAL_FRAC = 0.15
 NN_PARAM_GRID = {"dropout": [0.1, 0.3, 0.5], "l1l2": [0.01, 0.001]}
 

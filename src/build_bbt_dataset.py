@@ -31,9 +31,9 @@ import pandas as pd
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
-SAMPLE_START = config("BBT_SAMPLE_START", default="1971-08")
-SAMPLE_END = config("BBT_SAMPLE_END", default="2017-12")
-YIELD_SOURCE = config("BBT_YIELD_SOURCE", default="liu_wu").lower()
+SAMPLE_START = config("BBT_SAMPLE_START")
+SAMPLE_END = config("BBT_SAMPLE_END")
+YIELD_SOURCE = config("BBT_YIELD_SOURCE").lower()
 MATURITIES = (2, 3, 4, 5, 7, 10)
 N_FORWARDS = 10
 HORIZON = 12
@@ -143,7 +143,7 @@ def build_dataset(
     """Align forward rates, macro predictors, and excess returns.
 
     ``yields`` are month-end zero yields ``y1, y2, ...`` in percent (see
-    ``monthly_yields`` for GSW and ``load_liu_wu`` for Liu-Wu).
+    ``monthly_yields`` for GSW and ``pull_liu_wu.load_liu_wu`` for Liu-Wu).
 
     Macro series with any missing value inside the sample, or without a
     McCracken-Ng group, are dropped so that the panel is balanced.
@@ -224,11 +224,11 @@ def load_dataset(data_dir=DATA_DIR):
 def load_monthly_yields(source=YIELD_SOURCE, data_dir=DATA_DIR):
     """Month-end zero yields from the chosen source (``liu_wu`` or ``gsw``)."""
     if source == "liu_wu":
-        from load_liu_wu import load_liu_wu
+        from pull_liu_wu import load_liu_wu
 
         return load_liu_wu(data_dir)
     if source == "gsw":
-        from load_fed_yield_curve import load_fed_yield_curve
+        from pull_fed_yield_curve import load_fed_yield_curve
 
         return monthly_yields(load_fed_yield_curve(Path(data_dir)), N_FORWARDS)
     raise ValueError(f"BBT_YIELD_SOURCE must be 'liu_wu' or 'gsw', not {source!r}")

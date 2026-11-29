@@ -12,22 +12,31 @@ Premiums with Machine Learning". The authors' code is in
 
 ## Replication pipeline
 
+`doit` runs everything below, in dependency order, from a clean clone:
+
 | Step | Script | Output |
 |------|--------|--------|
-| Liu–Wu zero-coupon yields (used in the paper) | `src/load_liu_wu.py` | `_data/liu_wu_yields.parquet` |
-| GSW zero-coupon yields (robustness only) | `src/load_fed_yield_curve.py` | `_data/fed_yield_curve.parquet` |
+| Liu–Wu zero-coupon yields (used in the paper) | `src/pull_liu_wu.py` | `_data/liu_wu_yields.parquet` |
+| GSW zero-coupon yields (validation, robustness) | `src/pull_fed_yield_curve.py` | `_data/fed_yield_curve.parquet` |
 | FRED-MD macro panel and NBER recessions | `src/pull_fred_md.py` | `_data/fred_md_*.parquet`, `_data/usrec.parquet` |
 | Forward rates, excess returns, transformed macro data | `src/build_bbt_dataset.py` | `_data/bbt_*.parquet` |
+| **Data validation** (stops the pipeline on failure) | `src/validate_data.py` | `_output/validation_checks.csv/.tex`, `_output/validation_yield_reconciliation.png` |
 | Data panel (summary tables, coverage figure) | `src/data_summary.py` | `_output/data_summary_*.csv/.tex`, `_output/data_coverage.png` |
 | Recursive out-of-sample forecasts | `src/forecast_oos.py` (models in `src/bbt_models.py`, `src/bbt_nn.py`) | `_data/oos_forecasts*/<model>.parquet` |
 | Tables 1/R1 and 2/R2 (R²OOS), Figure R1 | `src/evaluate_oos.py` | `_output/table{1,2}_r2oos*.csv/.tex`, `_output/r2oos_vs_paper*.csv`, `_output/figure_r1_sse*.png` |
 | Table 5/R3 Panel A (CER) and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
 | Figure 5 (variable importance) | `src/variable_importance.py` | `_output/figure5_variable_importance*.png/.csv` |
 | Reconciliation (original vs. corrigendum) | `src/reconciliation.py` | `_output/reconciliation_*.csv/.tex/.png` |
+| Interactive charts for the site | `src/charts.py` | `_output/*.html`, `_data/*_comparison.parquet` |
+| Unit, replication, and doc tests | `pytest` | `_output/pytest_results.xml` |
+| Tour notebook | `src/01_data_and_results_tour.ipynb.py` | `_output/01_data_and_results_tour.{ipynb,html}` |
+| Numbers quoted in the report | `src/report_numbers.py` | `_output/report_numbers.tex` |
+| LaTeX report | `reports/bbt_report.tex` | `reports/bbt_report.pdf` |
+| ChartBook site | `chartbook.toml`, `docs_src/` | `docs/` (published to GitHub Pages by CI) |
 
-`doit` runs the whole replication; it is the default task list. Run a single
-step by name, e.g. `doit forecast_oos:ElasticNet_macro_fwd`. Files with a
-`_lookahead` suffix come from the original paper's timing (see below).
+Run a single step by name, e.g. `doit forecast_oos:ElasticNet_macro_fwd`, or
+list them with `doit list`. Files with a `_lookahead` suffix come from the
+original paper's timing (see below).
 
 ### Cached forecasts: `doit` does not retrain the networks
 
@@ -51,16 +60,18 @@ table and figure in a few minutes.
   run on the restored forecasts against realized returns from your local
   dataset.
 - **To re-estimate everything** (hours), set the environment variable
-  `BBT_RETRAIN=True` (or add `BBT_RETRAIN=True` to `.env`) and force doit to
-  rerun the forecast tasks, since their outputs already exist:
+  `BBT_RETRAIN=True` (or add `BBT_RETRAIN=True` to `.env`; it decides only
+  whether to reuse the cache, not what is computed) and force doit to rerun
+  the forecast tasks, since their outputs already exist:
 
   ```bash
   BBT_RETRAIN=True doit --always-execute forecast_oos
   ```
 
   For one model: `python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
-  The networks use the paper's `nMC=100`, `nAvg=10` unless overridden, e.g.
-  `--BBT_NN_NMC=20 --BBT_NN_NAVG=5`.
+  The networks use the paper's `nMC=100`, `nAvg=10` (set in
+  `src/settings.py`); for a quicker one-off run pass
+  `--BBT_NN_NMC=20 --BBT_NN_NAVG=5` on the command line.
 - **To refresh the cache** after a re-estimation, then commit
   `data_manual/forecasts/`:
 
@@ -81,8 +92,8 @@ Figure 5 gradients. It drops the member-level forecasts to stay small.
   (Section 2.1) and the corrigendum. They are downloaded from the authors'
   Google Drive. If that fails, save the monthly file from
   [their page](https://sites.google.com/view/jingcynthiawu/yield-data) as
-  `data_manual/LW_monthly.xlsx`. Set `BBT_YIELD_SOURCE=gsw` to use the GSW
-  curve instead.
+  `data_manual/LW_monthly.xlsx`. To use the GSW curve instead, set
+  `BBT_YIELD_SOURCE` to `"gsw"` in `src/settings.py`.
 - Macro: FRED-MD. The St. Louis Fed file server returns 403 to scripted
   downloads, so **download a vintage by hand in a browser** (the paper's
   sample ends in 2018:12, so use the 2019-01 or 2019-02 vintage) from the
@@ -118,11 +129,68 @@ reproduces the original paper and the provided code, which train on rows up to
 subnetwork follows the timing: 2 layers of 3 nodes as in the corrigendum, or
 the original paper's architectures under the look-ahead timing.
 
-**Extension.** `BBT_SAMPLE_END` sets the last forecast origin; Liu–Wu data
-currently run through 2025:12, so the longest possible window ends at the
-2024:12 origin.
+**Update.** `BBT_SAMPLE_END` in `src/settings.py` sets the last forecast
+origin; Liu–Wu data currently run through 2025:12, so the longest possible
+window ends at the 2024:12 origin. Changing it forces the models to be
+re-estimated (the cache only matches the paper's sample).
 
-See `.env.example` for all settings, including `nMC`/`nAvg`.
+## Configuration
+
+- **Analysis settings** (sample window, out-of-sample start, yield source,
+  training-window timing, network ensemble size) are committed constants in
+  `ANALYSIS_SETTINGS` in `src/settings.py`. They change what is computed, so
+  they are **never read from `.env`**: the pipeline stops with an error if one
+  is set there. Pass one on the command line for a one-off run
+  (`python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False`); change it for the
+  project by editing `settings.py` and committing.
+- **`.env`** holds only machine facts and switches that do not change the
+  results: `DATA_DIR`, `OUTPUT_DIR`, `WRDS_USERNAME`, `BBT_RETRAIN`,
+  `BBT_N_JOBS`, and download URLs. Copy `.env.example` to `.env`; it is
+  gitignored.
+
+## Data validation
+
+`src/validate_data.py` runs between building the dataset and estimating any
+model, and stops the pipeline if a check fails. Tolerances are fixed in the
+module, before looking at results:
+
+- **Reconciliation** against an independent source: the Liu–Wu yields against
+  the GSW curve (mean absolute gap per maturity, stop above 40 bp) and the
+  excess returns built from each (correlation, stop below 0.95).
+- **Identities**: stored forward rates average back to the source yields;
+  stored excess returns equal `n y(n)_t - (n-1) y(n-1)_{t+12} - y(1)_t`.
+- **Plausibility**: yield and excess-return ranges.
+- **Coverage**: a complete monthly sample; macro series and groups against
+  the paper's 128 in 8 (flag only).
+- **Behavior through time**: months with 10-year yield moves above 150 bp
+  (flag only).
+
+Results are in `_output/validation_checks.csv/.tex` and
+`_output/validation_yield_reconciliation.png`, and in the report.
+
+## Tests
+
+`pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
+and as the `run_pytest` doit task:
+
+- `src/test_bbt_replication.py`: unit tests of the dataset, models, timing,
+  and evaluation on synthetic data.
+- `src/test_replication_vs_paper.py`: every row of Tables 1/R1 and 2/R2,
+  recomputed from the committed forecasts, against the published row. A row
+  passes if its mean absolute R²OOS gap over the six maturities is at most
+  `REPLICATION_TOLERANCE_PP` (5 pp, in `src/paper_tables.py`). Rows that do
+  not yet match are marked `xfail` with the reason; pytest reports XPASS when
+  a fix brings one inside the tolerance.
+- `src/test_settings.py`: analysis settings cannot come from `.env`.
+- Doctests: `pytest --doctest-modules src`.
+
+## Extension
+
+<!-- TODO(team): record here the extension agreed at the consultation, as the
+rubric requires. It is graded against this section. Extending the sample
+(the update above) does not count as the extension on its own. -->
+
+_To be filled in with the extension agreed at the consultation._
 
 ## Replication status
 
@@ -168,161 +236,55 @@ the corrigendum describes.
 
 ## Quick Start
 
-The quickest way to run code in this repo is to use the following steps.
+You need a LaTeX distribution with `latexmk` on your path (TeX Live or
+MacTeX; [Windows](https://tug.org/texlive/windows.html#install),
+[macOS](https://tug.org/mactex/mactex-download.html)).
 
-You must have TexLive (or another LaTeX distribution) installed on your computer and available in your path.
-You can do this by downloading and installing it from here ([windows](https://tug.org/texlive/windows.html#install)
-and [mac](https://tug.org/mactex/mactex-download.html) installers).
+Create the environment with conda (or mamba):
 
-
-First, you must have the `conda` package manager installed (e.g., via Anaconda). However, I recommend using `mamba`, via [miniforge](https://github.com/conda-forge/miniforge) as it is faster and more lightweight than `conda`.
-
-Create and activate the conda environment:
 ```bash
 conda env create -f environment.yml
 conda activate p19_bianchi_buchner_tamoni_2021
 ```
 
-Finally, run the project tasks:
+or with pip in a virtual environment:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Optionally copy `.env.example` to `.env` (nothing in it is required). Then run
+the whole pipeline from the project root:
+
 ```bash
 doit
 ```
-And that's it!
 
+A second `doit` does nothing unless an input changed. `doit clean` removes
+generated files.
 
 ### Other commands
 
-#### Unit Tests and Doc Tests
-
-You can run the unit test, including doctests, with the following command:
-```
-pytest --doctest-modules
-```
-
-You can build the documentation with:
-```
-rm ./src/.pytest_cache/README.md
-jupyter-book build -W ./
-```
-Use `del` instead of rm on Windows
-
-
-#### Setting Environment Variables
-
-You can [export your environment variables](https://stackoverflow.com/questions/43267413/how-to-set-environment-variables-from-env-file)
-from your `.env` files like so, if you wish. This can be done easily in a Linux or Mac terminal with the following command:
 ```bash
-set -a  # automatically export all variables
-source .env
-set +a
-```
-On Windows (PowerShell):
-```powershell
-Get-Content .env | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') } }
+pytest --doctest-modules src     # unit, replication, and doc tests
+chartbook docs build -f          # rebuild the site into docs/
+ruff check . && ruff format .    # lint and format
 ```
 
-### Formatting
+### Directory structure
 
-This project uses [Ruff](https://docs.astral.sh/ruff/) for linting and formatting Python code.
-
-```bash
-# Auto-fix linting issues (e.g., unused imports, undefined names)
-ruff check . --fix
-
-# Format code (consistent style, spacing, line length)
-ruff format .
-
-# Sort imports, then fix linting issues, then format
-ruff format . && ruff check --select I --fix . && ruff check --fix .
-```
-
-- `ruff check --fix` applies safe auto-fixes for linting violations
-- `ruff format` formats code similar to Black
-- `--select I` targets only import sorting rules (isort-compatible)
-
-### General Directory Structure
-
- - The `assets` folder is used for things like hand-drawn figures or other
-   pictures that were not generated from code. These things cannot be easily
-   recreated if they are deleted.
-
- - The `_output` folder, on the other hand, contains dataframes and figures that are
-   generated from code. The entire folder should be able to be deleted, because
-   the code can be run again, which would again generate all of the contents.
-
- - The `data_manual` is for data that cannot be easily recreated. This data
-   should be version controlled. Anything in the `_data` folder or in
-   the `_output` folder should be able to be recreated by running the code
-   and can safely be deleted.
-
- - I'm using the `doit` Python module as a task runner. It works like `make` and
-   the associated `Makefile`s. To rerun the code, install `doit`
-   (https://pydoit.org/) and execute the command `doit` from the `src`
-   directory. Note that doit is very flexible and can be used to run code
-   commands from the command prompt, thus making it suitable for projects that
-   use scripts written in multiple different programming languages.
-
- - I'm using the `.env` file as a container for absolute paths that are private
-   to each collaborator in the project. You can also use it for private
-   credentials, if needed. It should not be tracked in Git.
-
-### Data and Output Storage
-
-I'll often use a separate folder for storing data. Any data in the data folder
-can be deleted and recreated by rerunning the PyDoit command (the pulls are in
-the dodo.py file). Any data that cannot be automatically recreated should be
-stored in the "data_manual" folder. Because of the risk of manually-created data
-getting changed or lost, I prefer to keep it under version control if I can.
-Thus, data in the "_data" folder is excluded from Git (see the .gitignore file),
-while the "data_manual" folder is tracked by Git.
-
-Output is stored in the "_output" directory. This includes dataframes, charts, and
-rendered notebooks. When the output is small enough, I'll keep this under
-version control. I like this because I can keep track of how dataframes change as my
-analysis progresses, for example.
-
-Of course, the _data directory and _output directory can be kept elsewhere on the
-machine. To make this easy, I always include the ability to customize these
-locations by defining the path to these directories in environment variables,
-which I intend to be defined in the `.env` file, though they can also simply be
-defined on the command line or elsewhere. The `settings.py` is responsible for
-loading these environment variables and doing some preprocessing on them.
-The `settings.py` file is the entry point for all other scripts to these
-definitions. That is, all code that references these variables and others are
-loaded by importing `config`.
-
-### Naming Conventions
-
- - **`pull_` vs `load_`**: Files or functions that pull data from an external
- data source are prepended with "pull_", as in "pull_fred.py". Functions that
- load data that has been cached in the "_data" folder are prepended with "load_".
- For example, inside of the `pull_CRSP_Compustat.py` file there is both a
- `pull_compustat` function and a `load_compustat` function. The first pulls from
- the web, whereas the other loads cached data from the "_data" directory.
-
-
-### Dependencies and Virtual Environments
-
-#### Working with `conda` environments
-
-This project uses conda for environment management. The dependencies are stored in `environment.yml`.
-
-To create/update the environment:
-```bash
-conda env create -f environment.yml
-# or to update an existing environment:
-conda env update -f environment.yml
-```
-
-To activate the environment:
-```bash
-conda activate p19_bianchi_buchner_tamoni_2021
-```
-
-To export the current environment:
-```bash
-conda env export > environment.yml
-```
-
-**Tip:** Consider using `mamba` instead of `conda` for faster package resolution. Install via [miniforge](https://github.com/conda-forge/miniforge).
-
+- `src/`: all code. `pull_*.py` download from an external source; `load_*`
+  functions read the cached copy from `_data/`.
+- `_data/`: downloaded and intermediate data. Generated, gitignored, safe to
+  delete.
+- `_output/`: tables, figures, and notebooks produced by the pipeline.
+  Generated, gitignored, safe to delete.
+- `data_manual/`: data that cannot be regenerated quickly, under version
+  control: the out-of-sample forecast cache, and optionally hand-downloaded
+  source files (see `data_manual/data_README.md`).
+- `reports/`: the LaTeX report.
+- `docs_src/`: pages of the ChartBook site; `docs/` is the built site
+  (gitignored).
+- `ProvidedReplicationCode/`: the authors' code, for reference.

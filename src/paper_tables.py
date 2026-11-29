@@ -12,6 +12,11 @@ R2, R3 (Panel A). Transcribed from the published PDFs.
 
 COLS = ["xr2", "xr3", "xr4", "xr5", "xr7", "xr10", "EW"]
 
+# A replicated row "matches" the published row if the mean absolute R2OOS gap
+# over the six maturities is at most this many percentage points. Fixed by the
+# team; used by test_replication_vs_paper.py and quoted in the report.
+REPLICATION_TOLERANCE_PP = 5.0
+
 # model name -> (row label, original Table 1 values, corrigendum Table R1 values)
 TABLE1 = {
     "A. PCA and PLS": {
