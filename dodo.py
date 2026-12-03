@@ -57,7 +57,7 @@ def mv(from_path, to_path):
 # cache unless BBT_RETRAIN=True) -> tables and figures -> tests -> notebook ->
 # LaTeX report -> ChartBook site.
 
-from bbt_models import sklearn_models
+from bbt_models import sklearn_models, stress_models
 from bbt_nn import NN_SPECS
 
 BBT_SKLEARN_MODELS = list(sklearn_models())
@@ -252,6 +252,58 @@ def task_forecast_oos():
 
 def _forecast_deps(fdir):
     return [DATA_DIR / fdir / f"{m}.parquet" for m in BBT_ALL_MODELS]
+
+
+BBT_STRESS_MODELS = list(stress_models())
+
+
+def task_stress_forecasts():
+    """Extension (#15): stress-adjusted linear regressions, same engine and training gap"""
+    return {
+        "actions": [
+            f"python ./src/forecast_oos.py --models {' '.join(BBT_STRESS_MODELS)}"
+        ],
+        "targets": [
+            DATA_DIR / "oos_forecasts" / f"{m}.parquet" for m in BBT_STRESS_MODELS
+        ],
+        "file_dep": [
+            "./src/forecast_oos.py",
+            "./src/bbt_models.py",
+            *BBT_DATASET,
+            DATA_DIR / "crisis_measure.parquet",
+        ],
+        "task_dep": ["validate_data"],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
+STRESS_REGRESSION_TABLES = ["stress_regression_r2oos", "stress_regression_by_maturity"]
+STRESS_NULL_MODELS = ["HistoricalMean", "PCA10_fwd", "PCA3_fwd"]
+
+
+def task_stress_regression():
+    """Extension (#15): R2OOS and Clark-West tests of the stress-adjusted models"""
+    return {
+        "actions": ["python ./src/calc_stress_regression.py"],
+        "targets": [
+            *[
+                OUTPUT_DIR / f"{name}.{ext}"
+                for name in STRESS_REGRESSION_TABLES
+                for ext in ("csv", "tex")
+            ],
+            OUTPUT_DIR / "stress_regression.png",
+        ],
+        "file_dep": [
+            "./src/calc_stress_regression.py",
+            *[
+                DATA_DIR / "oos_forecasts" / f"{m}.parquet"
+                for m in BBT_STRESS_MODELS + STRESS_NULL_MODELS
+            ],
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
 
 
 def task_evaluate_oos():

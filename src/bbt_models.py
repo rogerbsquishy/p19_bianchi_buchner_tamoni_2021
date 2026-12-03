@@ -292,6 +292,42 @@ class PLSModel:
         return pred
 
 
+class PCAFwdWithDummies:
+    """OLS on the first ``k`` forward-rate PCs plus 0/1 regime dummies (#15).
+
+    The stress-adjusted regression of Crisis Test 2:
+
+        rx(t+12) = a + b'F(t) + g'D(t) + e
+
+    where ``F(t)`` are the PCs of ``PCAFwd(k)`` and ``D(t)`` are dummies from
+    the crisis dataset (``DATA_DIR/crisis_measure.parquet``), e.g. the
+    credit-stress flag or the NBER recession indicator. With
+    ``interact=True`` the model also has ``D(t) * F(t)`` (one dummy only).
+
+    These models do not use the macro panel: ``forecast_oos.py`` passes the
+    dummies in the ``Xm`` slot, one column per name in ``dummy_columns``, in
+    that order. The dummy at row ``s`` is known at the end of month ``s``, so
+    the training rows and the test row use only flags known at the origin.
+    """
+
+    retune_every = None
+
+    def __init__(self, k, dummy_columns, name, interact=False):
+        if interact and len(dummy_columns) != 1:
+            raise ValueError("interact=True needs exactly one dummy")
+        self.k, self.interact = k, interact
+        self.dummy_columns = list(dummy_columns)
+        self.name = name
+
+    def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
+        F, f = _pcs(Xf, [Xf, _as_2d(xf)], self.k)
+        D, d = np.asarray(Xm, dtype=float), _as_2d(xm)
+        X, x = np.c_[F, D], np.c_[f, d]
+        if self.interact:
+            X, x = np.c_[X, D * F], np.c_[x, d * f]
+        return LinearRegression().fit(X, Y).predict(x)[0]
+
+
 # ---------------------------------------------------------------------------
 # Regression trees (Panel C)
 # ---------------------------------------------------------------------------
@@ -436,4 +472,37 @@ def sklearn_models():
         TreeEnsemble("RF", "macro_fwd"),
         TreeEnsemble("ET", "macro_fwd"),
     ]
+    return {m.name: m for m in models}
+
+
+def stress_models(change_months_options=(1, 3, 6), quantile_options=(0.85, 0.90, 0.95)):
+    """Crisis Test 2 (#15) models, keyed by name. See ``docs_src/CRISIS_PREREG.md``.
+
+    The null models (``PCA10_fwd``, ``PCA3_fwd``) are in ``sklearn_models()``.
+
+    - Main: PCA(10) forward rates plus the credit-stress flag; PCA(3) as
+      robustness.
+    - Beyond recessions: the same with the NBER dummy, with and without the
+      flag.
+    - Robustness: every cell of the sensitivity grid, and the Baa-Aaa flag.
+    - Secondary only: flag x factor interactions with PCA(3).
+    """
+    from calc_crisis_measure import grid_column_name
+
+    stress, nber = "credit_stress_flag", "nber_recession"
+    models = []
+    for k in (10, 3):
+        models += [
+            PCAFwdWithDummies(k, [stress], f"PCA{k}_fwd_stress"),
+            PCAFwdWithDummies(k, [nber], f"PCA{k}_fwd_nber"),
+            PCAFwdWithDummies(k, [nber, stress], f"PCA{k}_fwd_nber_stress"),
+        ]
+    models.append(PCAFwdWithDummies(3, [stress], "PCA3_fwd_stress_x", interact=True))
+    for m in change_months_options:
+        for q in quantile_options:
+            column = grid_column_name(m, q)
+            models.append(
+                PCAFwdWithDummies(10, [column], f"PCA10_fwd_{column[len(stress) + 1:]}")
+            )
+    models.append(PCAFwdWithDummies(10, ["baa_aaa_stress_flag"], "PCA10_fwd_baa_aaa"))
     return {m.name: m for m in models}

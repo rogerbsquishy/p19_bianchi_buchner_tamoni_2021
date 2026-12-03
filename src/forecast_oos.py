@@ -33,6 +33,18 @@ sample settings. Retrain everything with
 
     python src/forecast_oos.py --BBT_RETRAIN=True
 
+Crisis Test 2 (#15)
+-------------------
+The stress-adjusted models (``stress_models()`` in ``bbt_models.py``) run
+through the same schedule and training gap. They are not part of the default
+model list and must be named:
+
+    python src/forecast_oos.py --models PCA10_fwd_stress PCA10_fwd_nber
+
+Their 0/1 dummies are read from ``DATA_DIR/crisis_measure.parquet`` (built by
+``calc_crisis_measure.py``, never recomputed here) and passed in the macro
+slot, since these models do not use the macro panel.
+
 Forecasts are saved to ``DATA_DIR/oos_forecasts/<model>.parquet``
 (``oos_forecasts_lookahead`` when ``BBT_NO_LOOKAHEAD=False``). Neural networks
 also write ``<model>_members.npz`` with every member's forecasts and
@@ -49,7 +61,7 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from bbt_models import sklearn_models
+from bbt_models import sklearn_models, stress_models
 from build_bbt_dataset import HORIZON, load_dataset
 from settings import config
 
@@ -106,6 +118,27 @@ def forecast_schedule(
     counter = np.arange(1, len(origins) + 1)
     refit = (counter == 1) | (counter % hyper_freq == 0)
     return origins, train_ends, refit
+
+
+def regime_dummies(columns, dates, data_dir=DATA_DIR):
+    """0/1 dummies from the crisis dataset, one column per name, on the forecast dates.
+
+    The dummy at a month is known at the end of that month, so row ``s`` of
+    the result can be used for a forecast made at ``s`` or later.
+
+    Raises if a dummy is missing on any date, so a model never trains on a
+    month whose regime is unknown.
+    """
+    crisis = pd.read_parquet(Path(data_dir) / "crisis_measure.parquet")
+    crisis.index = pd.DatetimeIndex(crisis.index).as_unit(pd.DatetimeIndex(dates).unit)
+    dummies = crisis.reindex(pd.DatetimeIndex(dates))[list(columns)]
+    if dummies.isna().any().any():
+        missing = dummies.index[dummies.isna().any(axis=1)]
+        raise ValueError(
+            f"Regime dummies {list(columns)} are missing for {len(missing)} months "
+            f"(first {missing[0]:%Y-%m}); rebuild crisis_measure.parquet"
+        )
+    return dummies.astype(float).to_numpy()
 
 
 def _sk_one(model, Xm, Xf, Y, i, end, params):
@@ -222,11 +255,14 @@ def main(model_names=None):
     )
 
     sk = sklearn_models()
+    stress = stress_models()
     all_names = list(sk) + nn_model_names()
     model_names = model_names or all_names
-    unknown = set(model_names) - set(all_names)
+    unknown = set(model_names) - set(all_names) - set(stress)
     if unknown:
-        raise ValueError(f"Unknown models {sorted(unknown)}. Choose from {all_names}")
+        raise ValueError(
+            f"Unknown models {sorted(unknown)}. Choose from {all_names + list(stress)}"
+        )
 
     from forecast_cache import restore
 
@@ -241,6 +277,12 @@ def main(model_names=None):
             continue
         if name in sk:
             preds = run_sklearn_model(sk[name], Xm, Xf, Y, origins, train_ends, refit)
+            save_forecasts(name, preds, dates, origins, columns)
+        elif name in stress:
+            dummies = regime_dummies(stress[name].dummy_columns, dates)
+            preds = run_sklearn_model(
+                stress[name], dummies, Xf, Y, origins, train_ends, refit
+            )
             save_forecasts(name, preds, dates, origins, columns)
         else:
             preds, extra = run_nn_model(
