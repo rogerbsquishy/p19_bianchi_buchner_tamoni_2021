@@ -124,6 +124,18 @@ def task_pull():
         ],
         "clean": [],
     }
+    yield {
+        "name": "crisis_series",
+        "doc": "FRED series for the credit-stress flag (BAA10YM, BAA, AAA, GS10, VIXCLS, NFCI, USREC)",
+        "actions": ["python ./src/settings.py", "python ./src/pull_crisis_series.py"],
+        "targets": [DATA_DIR / "crisis_series.parquet"],
+        "file_dep": [
+            "./src/settings.py",
+            "./src/pull_crisis_series.py",
+            "./src/pull_fred_md.py",
+        ],
+        "clean": [],
+    }
 
 
 def task_build_bbt_dataset():
@@ -178,6 +190,33 @@ def task_data_summary():
             OUTPUT_DIR / "data_coverage.png",
         ],
         "file_dep": ["./src/data_summary.py", *BBT_DATASET],
+        "clean": True,
+    }
+
+
+CRISIS_OUTPUTS = [
+    OUTPUT_DIR / f"{name}.{ext}"
+    for name in [
+        "crisis_episodes",
+        "crisis_validation",
+        "crisis_rule_comparison",
+        "crisis_sensitivity_grid",
+        "crisis_pre1989_choice",
+    ]
+    for ext in ("csv", "tex")
+] + [OUTPUT_DIR / "crisis_measure.png"]
+
+
+def task_crisis_measure():
+    """Extension (#13): credit-stress flag, episode check, rule comparison, grid"""
+    return {
+        "actions": ["python ./src/calc_crisis_measure.py"],
+        "targets": [DATA_DIR / "crisis_measure.parquet", *CRISIS_OUTPUTS],
+        "file_dep": [
+            "./src/calc_crisis_measure.py",
+            "./src/settings.py",
+            DATA_DIR / "crisis_series.parquet",
+        ],
         "clean": True,
     }
 
