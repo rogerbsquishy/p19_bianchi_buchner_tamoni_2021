@@ -83,6 +83,15 @@ COMPARISONS = {("Main", "PCA(10) + stress vs. PCA(10)"): ("PCA10_fwd_stress", "P
                   for m in GRID_CHANGE_MONTHS for q in GRID_QUANTILES},
                ("Secondary", "PCA(3) + stress + stress x factors vs. PCA(3)"): ("PCA3_fwd_stress_x", "PCA3_fwd")}
 
+# Shorter bar labels for the figure, by adjusted model, long ones on two lines. The x-axis already says each bar is
+# measured against the same model without the flag, so the null model is not repeated.
+FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10) + Credit Stress",
+                 "PCA3_fwd_stress": "PCA(3) + Credit Stress",
+                 "PCA10_fwd_nber_stress": "PCA(10) + Recession Control\n+ Credit Stress",
+                 "PCA3_fwd_nber_stress": "PCA(3) + Recession Control\n+ Credit Stress",
+                 "PCA10_fwd_baa_aaa": "PCA(10) + Alternative\nCredit Stress (Baa–Aaa)",
+                 "PCA3_fwd_stress_x": "PCA(3) + Credit Stress\n+ Factor Interactions"}
+
 TABLE_NOTES = {"stress_regression_r2oos": ("Equal-weighted bond portfolio. R2OOS in percent. \\emph{vs. HM}: "
                                            "against the historical mean; \\emph{vs. null}: the adjusted model "
                                            "against the same regression without the flag, with the one-sided "
@@ -166,38 +175,44 @@ def plot_stress_regression(scores, path):
     grid = np.array([[ew.loc[("Sensitivity grid", f"PCA(10) + {m}-month change > {q:.0%} quantile vs. PCA(10)"),
                              "R2 vs. null"] for q in GRID_QUANTILES] for m in GRID_CHANGE_MONTHS])
 
-    fig, (ax_bars, ax_grid) = plt.subplots(1, 2, figsize=(11, 4.8), gridspec_kw={"width_ratios": [1.9, 1]})
-    fig.subplots_adjust(left=0.3, right=0.9, top=0.8, bottom=0.12, wspace=0.35)
-    fig.text(0.02, 0.96, "Does the Credit-Stress Flag Improve the Linear Forward-Rate Benchmark?",
+    fig, (ax_bars, ax_grid) = plt.subplots(1, 2, figsize=(12, 6.2), gridspec_kw={"width_ratios": [1.2, 1]})
+    fig.subplots_adjust(left=0.19, right=0.91, top=0.76, bottom=0.2, wspace=0.34)
+    fig.text(0.02, 0.96, "Does Credit Market Stress Improve Bond Return Forecasts?",
              fontsize=13, fontweight="bold", va="top")
-    fig.text(0.02, 0.9, "Out-of-sample R² of each model with the flag against the same model without it, "
-                        "equal-weighted bond portfolio.", fontsize=10, style="italic", color="dimgray", va="top")
+    fig.text(0.02, 0.905, "Out-of-sample forecasting performance of linear forward-rate models with and without the "
+                          "credit-stress indicator.", fontsize=10, style="italic", color="dimgray", va="top")
+    fig.text(0.02, 0.025, "Note: Positive out-of-sample R² indicates improved forecasting accuracy relative to the "
+                          "corresponding model without the credit-stress indicator; negative values indicate "
+                          "deterioration.\nReported p-values are from one-sided Clark–West tests with Newey–West "
+                          "standard errors (12 lags).", fontsize=9, color="dimgray", va="bottom", linespacing=1.4)
 
-    labels = [comparison for _, comparison in bars.index][::-1]
+    labels = [FIGURE_LABELS[model] for model in bars["adjusted model"]][::-1]
     values = bars["R2 vs. null"].to_numpy()[::-1]
     p_values = bars["Clark-West p"].to_numpy()[::-1]
     ax_bars.barh(labels, values, color=["tab:blue" if v > 0 else "dimgray" for v in values])
     for y, (value, p) in enumerate(zip(values, p_values)):
-        ax_bars.annotate(f"p = {p:.2f}", (value, y), xytext=(4 if value >= 0 else -4, 0),
+        ax_bars.annotate(f"CW p = {p:.2f}", (value, y), xytext=(4 if value >= 0 else -4, 0),
                          textcoords="offset points", va="center", ha="left" if value >= 0 else "right", fontsize=8.5)
     ax_bars.axvline(0, color="black", lw=0.8)
-    ax_bars.set_xlabel("R² against the model without the flag (%)")
-    ax_bars.set_title("Main, Recession and Robustness Comparisons", loc="left", fontsize=11, fontweight="bold")
+    ax_bars.set_xlabel("Out-of-Sample R² Relative to the\nModel Without Credit Stress (%)")
+    ax_bars.set_title("A. Incremental Predictive Power of Credit Stress\nAcross Model Specifications", loc="left",
+                      fontsize=11, fontweight="bold")
     ax_bars.tick_params(axis="y", labelsize=8.5)
-    ax_bars.margins(x=0.35)  # room for the p-value labels
+    ax_bars.margins(x=0.4)  # room for the p-value labels
 
     limit = max(np.abs(grid).max(), 1e-9)
-    image = ax_grid.imshow(grid, cmap="RdBu", vmin=-limit, vmax=limit)
+    image = ax_grid.imshow(grid, cmap="RdBu", vmin=-limit, vmax=limit, aspect="auto")  # fill the panel height
     for i in range(len(GRID_CHANGE_MONTHS)):
         for j in range(len(GRID_QUANTILES)):
             text_color = "white" if abs(grid[i, j]) > 0.6 * limit else "black"  # readable on dark cells
             ax_grid.text(j, i, f"{grid[i, j]:.1f}", ha="center", va="center", fontsize=9, color=text_color)
-    ax_grid.set_xticks(range(len(GRID_QUANTILES)), [f"{q:.0%}" for q in GRID_QUANTILES])
+    ax_grid.set_xticks(range(len(GRID_QUANTILES)), [f"{round(q * 100)}th" for q in GRID_QUANTILES])
     ax_grid.set_yticks(range(len(GRID_CHANGE_MONTHS)), [f"{m} month{'s' if m > 1 else ''}" for m in GRID_CHANGE_MONTHS])
-    ax_grid.set_xlabel("Threshold quantile")
-    ax_grid.set_ylabel("Spread change over")
-    ax_grid.set_title("Sensitivity Grid, PCA(10)", loc="left", fontsize=11, fontweight="bold")
-    fig.colorbar(image, ax=ax_grid, fraction=0.046, pad=0.04, label="R² vs. no flag (%)")
+    ax_grid.set_xlabel("Historical Stress Threshold (Percentile)")
+    ax_grid.set_ylabel("Spread Widening Horizon")
+    ax_grid.set_title("B. Forecast Performance Across\nCredit Stress Definitions", loc="left", fontsize=11,
+                      fontweight="bold")
+    fig.colorbar(image, ax=ax_grid, fraction=0.08, aspect=25, pad=0.04, label="Relative Out-of-Sample R² (%)")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
