@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from bbt_models import PCAFwd, PCAFwdWithDummies, stress_models
-from calc_stress_regression import COMPARISONS, compare_models, score_comparisons
+from calc_stress_regression import COMPARISONS, compare_models, flag_coefficients, score_comparisons
 from evaluate_oos import build_common_sample, clark_west_pvalue, r2_oos
 from forecast_oos import forecast_schedule, regime_dummies, run_sklearn_model
 from settings import config
@@ -70,6 +70,30 @@ def test_flag_coefficient_is_estimated():
     flagged = model.fit_predict(dummy[:200], forwards[:200], returns[:200], np.array([1.0]), forwards[200])
     not_flagged = model.fit_predict(dummy[:200], forwards[:200], returns[:200], np.array([0.0]), forwards[200])
     np.testing.assert_allclose(flagged - not_flagged, [2.0, 2.0], atol=0.05)
+
+
+def test_dummy_coefficient_recovers_the_effect():
+    dates, forwards, dummy, returns = make_data()
+    model = PCAFwdWithDummies(10, ["stress"], "test")
+    coef = model.dummy_coefficients(dummy[:200], forwards[:200], returns[:200])
+    assert coef.shape == (1, 2)  # one dummy, two maturities
+    np.testing.assert_allclose(coef, [[2.0, 2.0]], atol=0.05)
+
+
+def test_flag_coefficients_use_only_the_training_window():
+    dates, forwards, dummy, returns = make_data()
+    origins, train_ends, _ = forecast_schedule(dates, "1999-01", horizon=12, no_lookahead=True)
+    nber_and_stress = np.c_[np.zeros_like(dummy), dummy]  # the flag is the last column, as in the NBER models
+    model = PCAFwdWithDummies(10, ["nber_recession", "stress"], "test")
+
+    cutoff = 30
+    changed = nber_and_stress.copy()
+    changed[origins[cutoff] + 1:, 1] = 1 - changed[origins[cutoff] + 1:, 1]
+    original = flag_coefficients(model, nber_and_stress, forwards, returns, train_ends)
+    after_change = flag_coefficients(model, changed, forwards, returns, train_ends)
+    assert original.shape == (len(origins), 2)
+    np.testing.assert_allclose(original[: cutoff + 1], after_change[: cutoff + 1])
+    np.testing.assert_allclose(original, 2.0, atol=0.1)  # the flag's column, not the NBER one
 
 
 def test_zero_dummy_matches_the_pca_benchmark():

@@ -278,7 +278,8 @@ def task_stress_forecasts():
     }
 
 
-STRESS_REGRESSION_TABLES = ["stress_regression_r2oos", "stress_regression_by_maturity"]
+STRESS_REGRESSION_TABLES = ["stress_regression_r2oos", "stress_regression_by_maturity",
+                            "stress_regression_coefficients"]
 STRESS_NULL_MODELS = ["HistoricalMean", "PCA10_fwd", "PCA3_fwd"]
 
 
@@ -296,6 +297,9 @@ def task_stress_regression():
         ],
         "file_dep": [
             "./src/calc_stress_regression.py",
+            DATA_DIR / "crisis_measure.parquet",  # the flags behind the coefficients
+            DATA_DIR / "bbt_forward_rates.parquet",
+            DATA_DIR / "bbt_excess_returns.parquet",
             *[
                 DATA_DIR / "oos_forecasts" / f"{m}.parquet"
                 for m in BBT_STRESS_MODELS + STRESS_NULL_MODELS

@@ -25,7 +25,10 @@ For each comparison and each maturity and the equal-weighted portfolio:
 
 - R2OOS of the null and the adjusted model against the historical mean, and
 - R2OOS of the adjusted model against the null model, with the one-sided
-  Clark-West p-value (Newey-West, 12 lags) for H0: the flag adds nothing.
+  Clark-West p-value (Newey-West, 12 lags) for H0: the flag adds nothing, and
+- the size of the effect: the flag's fitted coefficient (percentage points of
+  annual excess return), averaged over forecast origins. Each origin's
+  coefficient comes from the same training window as its forecast.
 
 All models are scored on the same forecast origins.
 
@@ -33,6 +36,8 @@ Outputs (``OUTPUT_DIR``):
 
 - ``stress_regression_r2oos.csv/.tex``: every comparison, equal-weighted portfolio.
 - ``stress_regression_by_maturity.csv/.tex``: every comparison and maturity.
+- ``stress_regression_coefficients.csv/.tex``: the flag's coefficient and the
+  Clark-West p-value for every comparison, equal-weighted portfolio.
 - ``stress_regression.png``: gains against the null model, main comparisons
   and the sensitivity grid.
 """
@@ -42,8 +47,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calc_crisis_measure import grid_column_name
-from evaluate_oos import build_common_sample, clark_west_pvalue, r2_oos
+from calc_crisis_measure import find_flagged_runs, grid_column_name
+from evaluate_oos import build_common_sample, clark_west_pvalue, r2_oos, with_ew
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
@@ -92,15 +97,25 @@ FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10) + Credit Stress",
                  "PCA10_fwd_baa_aaa": "PCA(10) + Alternative\nCredit Stress (Baa–Aaa)",
                  "PCA3_fwd_stress_x": "PCA(3) + Credit Stress\n+ Factor Interactions"}
 
+COEF_NOTE = ("Equal-weighted bond portfolio. \\emph{flag coef (pp)}: the flag's fitted coefficient in percentage "
+             "points of annual excess return, averaged over forecast origins (each from that origin's training "
+             "window); the interaction model has no comparable coefficient. \\emph{Clark-West p}: one-sided test "
+             "of the adjusted model against the same regression without the flag (Newey-West, 12 lags).")
+# Filled in by ``main()`` with the flagged months and separate runs in the scored sample.
+WHY_NULL_NOTE = ("Two reasons the flag may add little. The Baa-Treasury spread includes the 10-year Treasury "
+                 "yield, whose information the forward-rate factors already carry; the Baa-Aaa flag, which has no "
+                 "Treasury leg, checks this. The {months} flagged months scored here fall in only {runs} separate "
+                 "runs, so each comparison rests on few independent stress episodes.")
 TABLE_NOTES = {"stress_regression_r2oos": ("Equal-weighted bond portfolio. R2OOS in percent. \\emph{vs. HM}: "
                                            "against the historical mean; \\emph{vs. null}: the adjusted model "
                                            "against the same regression without the flag, with the one-sided "
-                                           "Clark-West p-value (Newey-West, 12 lags). All models use the same "
-                                           "forecast origins and the 12-month training gap. NBER dates are "
-                                           "announced months later, which favours the recession dummy. The "
-                                           "interaction model is a secondary check only."),
+                                           "Clark-West p-value (Newey-West, 12 lags). All models "
+                                           "use the same forecast origins and the 12-month training gap. NBER "
+                                           "dates are announced months later, which favours the recession dummy. "
+                                           "The interaction model is a secondary check only."),
                "stress_regression_by_maturity": ("R2OOS in percent; Clark-West p-value of the adjusted model "
-                                                 "against the null model.")}
+                                                 "against the null model."),
+               "stress_regression_coefficients": COEF_NOTE}
 
 
 ########################################################
@@ -151,6 +166,83 @@ def score_comparisons(sample, comparisons=COMPARISONS):
     return pd.DataFrame(rows).set_index(["group", "comparison", "column"])
 
 
+def flag_coefficients(model, dummies, forwards, returns, train_ends):
+    """
+    The flag's fitted coefficient at each forecast origin.
+
+    The flag is the model's last dummy column (the NBER models list the NBER
+    dummy first). Each origin's coefficient is fitted on the training rows its
+    forecast uses, so it never sees data after the origin.
+
+    Args:
+        model (PCAFwdWithDummies): Adjusted model.
+        dummies (np.ndarray): Dummies in ``model.dummy_columns`` order (T x d).
+        forwards (np.ndarray): Forward rates (T x 10).
+        returns (np.ndarray): Excess returns in percent (T x maturities).
+        train_ends (np.ndarray): Exclusive end row of each origin's training window.
+
+    Returns:
+        np.ndarray: Coefficient (percentage points), one row per origin and one
+            column per maturity.
+    """
+    return np.array([model.dummy_coefficients(dummies[:end], forwards[:end], returns[:end])[-1]
+                     for end in train_ends])
+
+
+def coefficient_table(models, scored_origins, comparisons=COMPARISONS):
+    """
+    Average flag coefficient over the scored origins, for every comparison.
+
+    Args:
+        models (dict): Adjusted models by name (``stress_models()``).
+        scored_origins (pd.DatetimeIndex): Origins in the common scoring sample.
+        comparisons (dict): (group, comparison) -> (adjusted model, null model).
+
+    Returns:
+        pd.DataFrame: ``flag coef (pp)`` per (group, comparison, column), with
+            ``EW`` the mean over maturities (the EW return is their mean, and
+            OLS is linear). NaN for the interaction model.
+    """
+    from build_bbt_dataset import load_dataset
+    from forecast_oos import forecast_schedule, regime_dummies
+
+    data = load_dataset()
+    dates, returns = data["forwards"].index, data["excess_returns"]
+    origins, train_ends, _ = forecast_schedule(dates)
+    keep = pd.DatetimeIndex(dates[origins]).isin(scored_origins)
+
+    rows = []
+    for (group, comparison), (adjusted, _) in comparisons.items():
+        model = models[adjusted]
+        if model.interact:
+            coefs = pd.DataFrame(np.nan, index=[0], columns=returns.columns)
+        else:
+            dummies = regime_dummies(model.dummy_columns, dates)
+            coefs = pd.DataFrame(flag_coefficients(model, dummies, data["forwards"].to_numpy(),
+                                                   returns.to_numpy(), train_ends[keep]),
+                                 columns=returns.columns)
+        for column, value in with_ew(coefs).mean().items():
+            rows.append({"group": group, "comparison": comparison, "column": column, "flag coef (pp)": value})
+    return pd.DataFrame(rows).set_index(["group", "comparison", "column"])
+
+
+def count_scored_flags(scored_origins, flag_column="credit_stress_flag"):
+    """
+    Flagged months and separate runs of the main flag among the scored origins.
+
+    Args:
+        scored_origins (pd.DatetimeIndex): Origins in the common scoring sample.
+        flag_column (str): Column of ``crisis_measure.parquet``.
+
+    Returns:
+        tuple of (int, int): Flagged months and number of separate runs.
+    """
+    crisis = pd.read_parquet(DATA_DIR / "crisis_measure.parquet")
+    crisis.index = pd.DatetimeIndex(crisis.index).as_unit(scored_origins.unit)
+    flag = crisis[flag_column].reindex(scored_origins).fillna(False).astype(bool)
+    return int(flag.sum()), len(find_flagged_runs(flag))
+
+
 ########################################################
 ## Figure and output
 ########################################################
@@ -184,21 +276,24 @@ def plot_stress_regression(scores, path):
     fig.text(0.02, 0.025, "Note: Positive out-of-sample R² indicates improved forecasting accuracy relative to the "
                           "corresponding model without the credit-stress indicator; negative values indicate "
                           "deterioration.\nReported p-values are from one-sided Clark–West tests with Newey–West "
-                          "standard errors (12 lags).", fontsize=9, color="dimgray", va="bottom", linespacing=1.4)
+                          "standard errors (12 lags).", fontsize=9, color="dimgray", va="bottom",
+             linespacing=1.4)
 
     labels = [FIGURE_LABELS[model] for model in bars["adjusted model"]][::-1]
     values = bars["R2 vs. null"].to_numpy()[::-1]
     p_values = bars["Clark-West p"].to_numpy()[::-1]
     ax_bars.barh(labels, values, color=["tab:blue" if v > 0 else "dimgray" for v in values])
     for y, (value, p) in enumerate(zip(values, p_values)):
-        ax_bars.annotate(f"CW p = {p:.2f}", (value, y), xytext=(4 if value >= 0 else -4, 0),
-                         textcoords="offset points", va="center", ha="left" if value >= 0 else "right", fontsize=8.5)
+        # Every label sits just right of the bar's end or the zero line, so none runs into the row names.
+        ax_bars.annotate(f"CW p = {p:.2f}", (max(value, 0), y), xytext=(4, 0), textcoords="offset points",
+                         va="center", ha="left", fontsize=8.5)
     ax_bars.axvline(0, color="black", lw=0.8)
     ax_bars.set_xlabel("Out-of-Sample R² Relative to the\nModel Without Credit Stress (%)")
     ax_bars.set_title("A. Incremental Predictive Power of Credit Stress\nAcross Model Specifications", loc="left",
                       fontsize=11, fontweight="bold")
     ax_bars.tick_params(axis="y", labelsize=8.5)
-    ax_bars.margins(x=0.4)  # room for the p-value labels
+    low, high = min(values.min(), 0), max(values.max(), 0)
+    ax_bars.set_xlim(low - 0.08 * (high - low), high + 0.45 * (high - low))  # room on the right for the labels
 
     limit = max(np.abs(grid).max(), 1e-9)
     image = ax_grid.imshow(grid, cmap="RdBu", vmin=-limit, vmax=limit, aspect="auto")  # fill the panel height
@@ -217,7 +312,7 @@ def plot_stress_regression(scores, path):
     plt.close(fig)
 
 
-def save_table(table, name, float_format="%.2f"):
+def save_table(table, name, float_format="%.2f", extra_note=""):
     """
     Save a table as CSV and LaTeX in ``OUTPUT_DIR``, with its note under the LaTeX table.
 
@@ -225,14 +320,16 @@ def save_table(table, name, float_format="%.2f"):
         table (pd.DataFrame): Table to save.
         name (str): File name without extension; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
+        extra_note (str): Text added after the table's note.
 
     Returns:
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
     latex = table.to_latex(float_format=float_format, na_rep="")
-    if name in TABLE_NOTES:
-        latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
+    note = " ".join(part for part in (TABLE_NOTES.get(name, ""), extra_note) if part)
+    if note:
+        latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {note}}}\n"
     (OUTPUT_DIR / f"{name}.tex").write_text(latex)
 
 
@@ -246,6 +343,7 @@ def main():
     Returns:
         None
     """
+    from bbt_models import stress_models
     from build_bbt_dataset import load_dataset
     from evaluate_oos import load_forecasts
 
@@ -258,16 +356,22 @@ def main():
                                  models={name: name for name in model_names}, benchmark=BENCHMARK)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
+    origins = sample["realized"].index
     scores = score_comparisons(sample)
+    flagged_months, flagged_runs = count_scored_flags(origins)
+    why_null = WHY_NULL_NOTE.format(months=flagged_months, runs=flagged_runs)
     save_table(scores.drop(columns=["adjusted model", "null model"]), "stress_regression_by_maturity")
     ew_scores = scores.xs("EW", level="column")
-    save_table(ew_scores, "stress_regression_r2oos")
+    save_table(ew_scores, "stress_regression_r2oos", extra_note=why_null)
+    coefficients = coefficient_table(stress_models(), origins).xs("EW", level="column")
+    save_table(coefficients.join(ew_scores["Clark-West p"]), "stress_regression_coefficients")
     plot_stress_regression(scores, OUTPUT_DIR / "stress_regression.png")
 
-    origins = sample["realized"].index
     with pd.option_context("display.width", 220, "display.precision", 3, "display.max_colwidth", 70):
-        print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")
+        print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months); "
+              f"{flagged_months} flagged months in {flagged_runs} runs")
         print(ew_scores.drop(columns=["adjusted model", "null model"]).to_string())
+        print(coefficients.join(ew_scores["Clark-West p"]).to_string())
 
 
 if __name__ == "__main__":

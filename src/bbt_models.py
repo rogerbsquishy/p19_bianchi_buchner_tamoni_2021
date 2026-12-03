@@ -319,13 +319,29 @@ class PCAFwdWithDummies:
         self.dummy_columns = list(dummy_columns)
         self.name = name
 
-    def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
+    def _design(self, Xm, Xf, xm, xf):
+        """Regressors for the training rows and the forecast row: PCs, dummies, interactions."""
         F, f = _pcs(Xf, [Xf, _as_2d(xf)], self.k)
         D, d = np.asarray(Xm, dtype=float), _as_2d(xm)
         X, x = np.c_[F, D], np.c_[f, d]
         if self.interact:
             X, x = np.c_[X, D * F], np.c_[x, d * f]
+        return X, x
+
+    def fit_predict(self, Xm, Xf, Y, xm, xf, params=None):
+        X, x = self._design(Xm, Xf, xm, xf)
         return LinearRegression().fit(X, Y).predict(x)[0]
+
+    def dummy_coefficients(self, Xm, Xf, Y):
+        """Fitted coefficient on each dummy, one row per dummy and one column per target.
+
+        Fitted on the same training rows and regressors as ``fit_predict``.
+        With ``interact=True`` the dummy's coefficient is its effect when every
+        PC is zero, not its average effect.
+        """
+        X, _ = self._design(Xm, Xf, Xm[-1], Xf[-1])
+        coef = np.atleast_2d(LinearRegression().fit(X, Y).coef_)  # targets x regressors
+        return coef[:, self.k : self.k + len(self.dummy_columns)].T
 
 
 # ---------------------------------------------------------------------------
