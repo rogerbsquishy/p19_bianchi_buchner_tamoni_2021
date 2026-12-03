@@ -12,6 +12,13 @@ import sys
 sys.path.insert(1, "./src/")
 
 from os import environ
+
+# conda-forge's MKL on Windows can load an OpenMP runtime (libiomp5md.dll) that is
+# too old for it, crashing numpy.linalg (WinError 127 / 0xc06d007f) and shadowing
+# the copy torch ships, so `import torch` fails afterwards. Sequential MKL avoids
+# both and must be set before numpy loads. Child processes inherit it.
+if sys.platform == "win32":
+    environ.setdefault("MKL_THREADING_LAYER", "SEQUENTIAL")
 from pathlib import Path
 
 from settings import config
