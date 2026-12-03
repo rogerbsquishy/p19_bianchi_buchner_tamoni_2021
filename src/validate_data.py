@@ -61,6 +61,7 @@ from build_bbt_dataset import (
     N_FORWARDS,
     SAMPLE_END,
     SAMPLE_START,
+    SAMPLE_SUFFIX,
     YIELD_SOURCE,
     excess_returns,
     load_dataset,
@@ -352,14 +353,16 @@ def main():
 
     checks = run_checks(data, lw, gsw, dates)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    checks.to_csv(OUTPUT_DIR / "validation_checks.csv", index=False)
-    (OUTPUT_DIR / "validation_checks.tex").write_text(to_latex(checks))
+    checks.to_csv(OUTPUT_DIR / f"validation_checks{SAMPLE_SUFFIX}.csv", index=False)
+    (OUTPUT_DIR / f"validation_checks{SAMPLE_SUFFIX}.tex").write_text(
+        to_latex(checks)
+    )
     plot_reconciliation(
         lw,
         gsw,
         data["excess_returns"],
         dates,
-        OUTPUT_DIR / "validation_yield_reconciliation.png",
+        OUTPUT_DIR / f"validation_yield_reconciliation{SAMPLE_SUFFIX}.png",
     )
     with pd.option_context(
         "display.width", 160, "display.float_format", "{:.4g}".format

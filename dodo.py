@@ -63,15 +63,30 @@ from bbt_nn import NN_SPECS
 BBT_SKLEARN_MODELS = list(sklearn_models())
 BBT_NN_MODELS = list(NN_SPECS)
 BBT_ALL_MODELS = BBT_SKLEARN_MODELS + BBT_NN_MODELS
-BBT_DATASET = [
-    DATA_DIR / f
-    for f in [
-        "bbt_forward_rates.parquet",
-        "bbt_macro.parquet",
-        "bbt_excess_returns.parquet",
-        "bbt_macro_groups.parquet",
+
+
+def bbt_dataset_files(suffix=""):
+    """The four dataset files of a sample ("" = paper window, "_ext" = extension)."""
+    return [
+        DATA_DIR / f"{name}{suffix}.parquet"
+        for name in (
+            "bbt_forward_rates",
+            "bbt_macro",
+            "bbt_excess_returns",
+            "bbt_macro_groups",
+        )
     ]
-]
+
+
+BBT_DATASET = bbt_dataset_files()
+# The post-publication extension (origins through 2024-12). Every file it writes
+# carries the "_ext" suffix, so the paper's replication files are never touched.
+BBT_EXT_FLAG = "--BBT_SAMPLE=extended"
+BBT_DATASET_EXT = bbt_dataset_files("_ext")
+# The extension's network ensemble size; matches the replication's cache
+# (data_manual/forecasts/oos_forecasts/manifest.json)
+BBT_EXT_NN_FLAGS = "--BBT_NN_NMC=20 --BBT_NN_NAVG=5"
+BBT_EXT_CACHE = MANUAL_DATA_DIR / "forecasts" / "oos_forecasts_ext"
 BBT_LOOKAHEAD_FLAG = "--BBT_NO_LOOKAHEAD=False"
 # Timing runs: (doit sub-task suffix, CLI flag, forecast dir, output suffix)
 BBT_TIMINGS = [
@@ -142,6 +157,43 @@ def task_build_bbt_dataset():
     }
 
 
+def task_build_bbt_dataset_ext():
+    """Extension: the same dataset through 2024-12 (suffix _ext)"""
+    return {
+        "actions": [f"python ./src/build_bbt_dataset.py {BBT_EXT_FLAG}"],
+        "targets": BBT_DATASET_EXT,
+        "file_dep": [
+            "./src/build_bbt_dataset.py",
+            "./src/settings.py",
+            DATA_DIR / "liu_wu_yields.parquet",
+            DATA_DIR / "fred_md_raw.parquet",
+            DATA_DIR / "fred_md_tcodes.parquet",
+        ],
+        "clean": True,
+    }
+
+
+def task_validate_data_ext():
+    """Extension: the same data validation on the extended window"""
+    return {
+        "actions": [f"python ./src/validate_data.py {BBT_EXT_FLAG}"],
+        "targets": [
+            OUTPUT_DIR / "validation_checks_ext.csv",
+            OUTPUT_DIR / "validation_checks_ext.tex",
+            OUTPUT_DIR / "validation_yield_reconciliation_ext.png",
+        ],
+        "file_dep": [
+            "./src/validate_data.py",
+            "./src/settings.py",
+            DATA_DIR / "liu_wu_yields.parquet",
+            DATA_DIR / "fed_yield_curve.parquet",
+            *BBT_DATASET_EXT,
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
 def task_validate_data():
     """Data validation: reconcile Liu-Wu against GSW, identities, coverage.
 
@@ -206,6 +258,37 @@ def task_forecast_oos():
                 ],
                 # Forecasts are only built on data that passed validation
                 "task_dep": ["validate_data"],
+                "clean": True,
+                "verbosity": 2,
+            }
+
+
+# The extension's forecasts take days to estimate (see slurm/README.md), so they
+# are trained once on the cluster and committed to data_manual/forecasts/
+# oos_forecasts_ext/. Until that cache exists these tasks are not defined, so a
+# plain `doit` cannot start a multi-day retrain by accident.
+if (BBT_EXT_CACHE / "manifest.json").exists():
+
+    def task_forecast_oos_ext():
+        """Extension: forecasts through 2024-12 (restored from the cache)"""
+        for model in BBT_ALL_MODELS:
+            model_file = "bbt_nn.py" if model in BBT_NN_MODELS else "bbt_models.py"
+            cached = BBT_EXT_CACHE / f"{model}.parquet"
+            yield {
+                "name": model,
+                "actions": [
+                    f"python ./src/forecast_oos.py --models {model} "
+                    f"{BBT_EXT_FLAG} {BBT_EXT_NN_FLAGS}"
+                ],
+                "targets": [DATA_DIR / "oos_forecasts_ext" / f"{model}.parquet"],
+                "file_dep": [
+                    "./src/forecast_oos.py",
+                    "./src/forecast_cache.py",
+                    f"./src/{model_file}",
+                    *BBT_DATASET_EXT,
+                    *([cached] if cached.exists() else []),
+                ],
+                "task_dep": ["validate_data_ext"],
                 "clean": True,
                 "verbosity": 2,
             }

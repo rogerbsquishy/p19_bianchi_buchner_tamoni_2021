@@ -33,6 +33,8 @@ from settings import config
 DATA_DIR = Path(config("DATA_DIR"))
 SAMPLE_START = config("BBT_SAMPLE_START")
 SAMPLE_END = config("BBT_SAMPLE_END")
+# "" for the paper's window, "_ext" for the extension (see settings.SAMPLES)
+SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")
 YIELD_SOURCE = config("BBT_YIELD_SOURCE").lower()
 MATURITIES = (2, 3, 4, 5, 7, 10)
 N_FORWARDS = 10
@@ -200,12 +202,23 @@ def build_dataset(
     }
 
 
-DATASET_FILES = {
-    "forwards": "bbt_forward_rates.parquet",
-    "macro": "bbt_macro.parquet",
-    "excess_returns": "bbt_excess_returns.parquet",
-    "macro_groups": "bbt_macro_groups.parquet",
-}
+def dataset_files(suffix=SAMPLE_SUFFIX):
+    """File names of the stored dataset for a sample (``suffix`` from settings).
+
+    >>> dataset_files("")["macro"]
+    'bbt_macro.parquet'
+    >>> dataset_files("_ext")["macro"]
+    'bbt_macro_ext.parquet'
+    """
+    return {
+        "forwards": f"bbt_forward_rates{suffix}.parquet",
+        "macro": f"bbt_macro{suffix}.parquet",
+        "excess_returns": f"bbt_excess_returns{suffix}.parquet",
+        "macro_groups": f"bbt_macro_groups{suffix}.parquet",
+    }
+
+
+DATASET_FILES = dataset_files()
 
 
 def save_dataset(data, data_dir=DATA_DIR):

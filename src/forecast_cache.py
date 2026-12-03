@@ -12,6 +12,7 @@ repository ships them in ``data_manual/forecasts/``:
                                     # (for the inverse-loss combination) and,
                                     # for Ensem1L_net, the Figure 5 gradients
         oos_forecasts_lookahead/    # original paper's timing
+        oos_forecasts_ext/          # extended sample (--BBT_SAMPLE=extended)
 
 ``forecast_oos.py`` restores a model from the cache instead of estimating it
 when all of these hold:
@@ -172,8 +173,12 @@ def main(argv):
     if len(argv) < 2 or argv[1] != "save":
         print(__doc__)
         return
+    from build_bbt_dataset import DATASET_FILES
+
     _, info = load_fred_md()
-    macro_cols = pd.read_parquet(Path(config("DATA_DIR")) / "bbt_macro.parquet").columns
+    macro_cols = pd.read_parquet(
+        Path(config("DATA_DIR")) / DATASET_FILES["macro"]
+    ).columns
     run_info = {
         "BBT_NO_LOOKAHEAD": NO_LOOKAHEAD,
         "BBT_NN_NMC": NN_NMC,  # fallback for files that do not record it
