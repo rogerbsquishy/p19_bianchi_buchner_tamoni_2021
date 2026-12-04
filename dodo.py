@@ -7,6 +7,8 @@ like a Makefile, but is Python-based
 ## Configuration and Helpers for PyDoit
 #######################################
 ## Make sure the src folder is in the path
+import shlex
+import shutil
 import sys
 
 sys.path.insert(1, "./src/")
@@ -23,30 +25,39 @@ BASE_DIR = config("BASE_DIR")
 DATA_DIR = config("DATA_DIR")
 MANUAL_DATA_DIR = config("MANUAL_DATA_DIR")
 OUTPUT_DIR = config("OUTPUT_DIR")
-OS_TYPE = config("OS_TYPE")
 
 ## Helpers for handling Jupyter Notebook tasks
 environ["PYDEVD_DISABLE_FILE_VALIDATION"] = "1"
 
-# fmt: off
-## Helper functions for automatic execution of Jupyter notebooks
+## Helpers for the notebook task. Paths are quoted for the shell because the
+## project folder may contain spaces (e.g. "Application Support" on macOS).
+def jupytext_to_notebook(pyfile_path, notebook_path):
+    py, nb = shlex.quote(str(pyfile_path)), shlex.quote(str(notebook_path))
+    return f"jupytext --to notebook --output {nb} {py}"
+
+
 def jupyter_execute_notebook(notebook_path):
-    return f"jupyter nbconvert --execute --to notebook --ClearMetadataPreprocessor.enabled=True --inplace {notebook_path}"
+    nb = shlex.quote(str(notebook_path))
+    return (
+        "jupyter nbconvert --execute --to notebook "
+        f"--ClearMetadataPreprocessor.enabled=True --inplace {nb}"
+    )
+
+
 def jupyter_to_html(notebook_path, output_dir=OUTPUT_DIR):
-    return f"jupyter nbconvert --to html --output-dir={output_dir} {notebook_path}"
-# fmt: on
+    nb, out = shlex.quote(str(notebook_path)), shlex.quote(str(output_dir))
+    return f"jupyter nbconvert --to html --output-dir={out} {nb}"
 
 
 def mv(from_path, to_path):
-    """Move a file to a folder"""
-    from_path = Path(from_path)
-    to_path = Path(to_path)
-    to_path.mkdir(parents=True, exist_ok=True)
-    if OS_TYPE == "nix":
-        command = f"mv {from_path} {to_path}"
-    else:
-        command = f"move {from_path} {to_path}"
-    return command
+    """doit action that moves a file into a folder (no shell, any OS)."""
+
+    def _mv():
+        dest = Path(to_path)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(from_path), str(dest / Path(from_path).name))
+
+    return _mv
 
 
 ##################################################################
@@ -390,7 +401,7 @@ def task_run_notebooks():
         yield {
             "name": notebook,
             "actions": [
-                f"jupytext --to notebook --output {notebook_path} {pyfile_path}",
+                jupytext_to_notebook(pyfile_path, notebook_path),
                 jupyter_execute_notebook(notebook_path),
                 jupyter_to_html(notebook_path),
                 mv(notebook_path, OUTPUT_DIR),

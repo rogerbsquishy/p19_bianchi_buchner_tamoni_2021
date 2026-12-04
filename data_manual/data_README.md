@@ -11,6 +11,10 @@ control; everything in `_data/` and `_output/` is generated and gitignored.
   sources, and ensemble size; the cache is used only when the settings in
   `src/settings.py` match. Refresh with `python src/forecast_cache.py save`.
   These are model outputs, not source data.
+- `forecasts/realized_excess_returns.parquet`: the realized excess returns
+  the cached forecasts are evaluated against in the replication tests, so
+  those tests are deterministic and need no download. `forecast_cache.py
+  save` refreshes it together with the forecasts.
 
 Optional hand-downloaded source files (not committed unless their terms
 allow it):

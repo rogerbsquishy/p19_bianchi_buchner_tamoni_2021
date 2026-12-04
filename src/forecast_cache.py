@@ -12,6 +12,8 @@ repository ships them in ``data_manual/forecasts/``:
                                     # (for the inverse-loss combination) and,
                                     # for Ensem1L_net, the Figure 5 gradients
         oos_forecasts_lookahead/    # original paper's timing
+        realized_excess_returns.parquet  # realized returns the cache is
+                                    # evaluated against (see below)
 
 ``forecast_oos.py`` restores a model from the cache instead of estimating it
 when all of these hold:
@@ -22,6 +24,11 @@ when all of these hold:
   ``BBT_SAMPLE_END``, ``BBT_OOS_START``, ``BBT_YIELD_SOURCE``,
   ``BBT_HYPER_FREQ``). For example, changing ``BBT_SAMPLE_END`` for the 2026
   extension retrains instead of reusing stale forecasts.
+
+The realized excess returns are stored with the forecasts so that the
+replication tests (``test_replication_vs_paper.py``) are self-contained: they
+need no download, and a later revision of the published Liu-Wu file cannot
+change their outcome. ``save`` refreshes them from the local dataset.
 
 To refresh the cache after a new run (e.g. with the full ``nMC=100``):
 
@@ -59,6 +66,7 @@ KEY_SETTINGS = (
 # Arrays kept from the full ``<model>_members.npz`` (member-level forecasts
 # are dropped to keep the repository small)
 KEPT_ARRAYS = ("origins", "agg_val_loss", "grads", "series", "n_mc", "n_avg")
+REALIZED_FILE = "realized_excess_returns.parquet"
 
 
 def current_settings():
@@ -165,6 +173,18 @@ def save(forecast_dir, run_info, settings=None, root=CACHE_ROOT, series=None):
     return manifest
 
 
+def save_realized(realized, root=CACHE_ROOT):
+    """Store the realized excess returns the cached forecasts are tested on."""
+    Path(root).mkdir(parents=True, exist_ok=True)
+    realized.to_parquet(Path(root) / REALIZED_FILE)
+
+
+def load_realized(root=CACHE_ROOT):
+    """Realized excess returns stored with the cache, or None if absent."""
+    path = Path(root) / REALIZED_FILE
+    return pd.read_parquet(path) if path.exists() else None
+
+
 def main(argv):
     from forecast_oos import FORECAST_DIR, NN_NAVG, NN_NMC, NO_LOOKAHEAD
     from pull_fred_md import load_fred_md
@@ -182,6 +202,9 @@ def main(argv):
         "n_macro_series": len(macro_cols),
     }
     m = save(FORECAST_DIR, run_info, series=list(macro_cols))
+    save_realized(
+        pd.read_parquet(Path(config("DATA_DIR")) / "bbt_excess_returns.parquet")
+    )
     print(f"Cached {len(m['models'])} models in {cache_dir(FORECAST_DIR)}")
 
 

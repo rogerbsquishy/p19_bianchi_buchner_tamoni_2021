@@ -386,3 +386,13 @@ def test_forecast_cache_round_trip(tmp_path):
     )
     assert not restore("NN1L3_fwd", fresh, settings, root=root, retrain=True)
     assert not restore("Ridge_fwd", fresh, settings, root=root, retrain=False)
+
+
+def test_realized_returns_round_trip(tmp_path):
+    from forecast_cache import load_realized, save_realized
+
+    assert load_realized(tmp_path) is None
+    idx = pd.date_range("2000-01-31", periods=3, freq="ME")
+    realized = pd.DataFrame({"xr2": [0.1, -0.2, 0.3]}, index=idx)
+    save_realized(realized, tmp_path)
+    pd.testing.assert_frame_equal(load_realized(tmp_path), realized, check_freq=False)

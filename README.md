@@ -84,8 +84,9 @@ table and figure in a few minutes.
   ```
 
 The cache keeps the averaged forecasts, each network's per-origin ensemble
-validation loss (needed for the inverse-validation-loss combination), and the
-Figure 5 gradients. It drops the member-level forecasts to stay small.
+validation loss (needed for the inverse-validation-loss combination), the
+Figure 5 gradients, and the realized excess returns the replication tests
+compare against. It drops the member-level forecasts to stay small.
 
 **Data.**
 - Yields: Liu and Wu (2021) monthly zero-coupon yields, as in the paper
@@ -171,18 +172,32 @@ Results are in `_output/validation_checks.csv/.tex` and
 ## Tests
 
 `pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
-and as the `run_pytest` doit task:
+and as the `run_pytest` doit task. `pytest.ini` adds `--doctest-modules`, so
+both run the same tests, doctests included. No test needs network access or a
+built `_data/` folder.
 
 - `src/test_bbt_replication.py`: unit tests of the dataset, models, timing,
-  and evaluation on synthetic data.
+  evaluation, portfolios, and the forecast cache on synthetic data.
+- `src/test_validate_data.py`: each kind of data-validation stop check passes
+  on consistent data and fails on data broken the way it is meant to catch
+  (misaligned holding period, diverging reference curve, missing month,
+  implausible yield).
+- `src/test_report_numbers.py`: the report's LaTeX macros escape special
+  characters, so a generated value cannot break the compile.
 - `src/test_replication_vs_paper.py`: every row of Tables 1/R1 and 2/R2,
-  recomputed from the committed forecasts, against the published row. A row
-  passes if its mean absolute R²OOS gap over the six maturities is at most
-  `REPLICATION_TOLERANCE_PP` (5 pp, in `src/paper_tables.py`). Rows that do
-  not yet match are marked `xfail` with the reason; pytest reports XPASS when
-  a fix brings one inside the tolerance.
+  recomputed from the committed forecasts and realized returns in
+  `data_manual/forecasts/`, against the published row. A row passes if its
+  mean absolute R²OOS gap over the six maturities is at most
+  `REPLICATION_TOLERANCE_PP` (5 pp, in `src/paper_tables.py`).
+  - Rows that do not yet match are listed in `KNOWN_MISSES` with the reason
+    and marked as strict `xfail`: when a fix brings a row inside the
+    tolerance, the test fails with `XPASS(strict)` until the row is removed
+    from the list, so the list cannot go stale.
+  - `test_committed_cache_matches_settings` fails if the committed forecasts
+    were made with other sample settings than `settings.py`, so the row tests
+    cannot all skip and pass vacuously. Refresh the cache with
+    `python src/forecast_cache.py save` after retraining.
 - `src/test_settings.py`: analysis settings cannot come from `.env`.
-- Doctests: `pytest --doctest-modules src`.
 
 ## Extension
 
