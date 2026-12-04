@@ -181,6 +181,21 @@ def pull_fred_md(url=FRED_MD_URL, manual_dir=MANUAL_DATA_DIR):
     return raw, info
 
 
+def pull_usrec():
+    """NBER recession indicator (FRED ``USREC``), 1 in recession months.
+
+    Used to split portfolio performance into expansions and recessions
+    (Table 6 of the paper). Indexed by month-end.
+    """
+    s = _fetch_fredgraph("USREC")
+    s.index = s.index.to_period("M").to_timestamp(how="end").normalize()
+    return s.rename("USREC").to_frame()
+
+
+def load_usrec(data_dir=DATA_DIR):
+    return pd.read_parquet(Path(data_dir) / "usrec.parquet")["USREC"]
+
+
 def load_fred_md(data_dir=DATA_DIR):
     """Load the cached raw FRED-MD panel and its transformation info."""
     data_dir = Path(data_dir)
@@ -194,6 +209,7 @@ if __name__ == "__main__":
     raw, info = pull_fred_md()
     raw.to_parquet(DATA_DIR / "fred_md_raw.parquet")
     info.to_parquet(DATA_DIR / "fred_md_tcodes.parquet")
+    pull_usrec().to_parquet(DATA_DIR / "usrec.parquet")
     print(
         f"Saved {raw.shape[1]} series, {raw.index.min():%Y-%m} to "
         f"{raw.index.max():%Y-%m} (source: {info['source'].iloc[0]})"

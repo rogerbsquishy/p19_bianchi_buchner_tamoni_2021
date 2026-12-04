@@ -9,12 +9,12 @@ jobs:
     steps:
     - uses: actions/checkout@v4
     - name: Set up Python
-      uses: actions/setup-python@v4
+      uses: actions/setup-python@v5
       with:
         python-version: '3.10'
     - name: Cache Python environment
       id: cache-python-env
-      uses: actions/cache@v3
+      uses: actions/cache@v4
       with:
         path: .venv
         key: ${{ runner.os }}-venv-${{ hashFiles('**/requirements.txt', '**/.python-version') }}
@@ -26,7 +26,11 @@ jobs:
         python -m venv .venv
         source .venv/bin/activate
         pip install -r requirements.txt
-    - name: Test with pytest
+    # Unit tests run on synthetic data. The replication tests check every
+    # published row against the committed forecasts and realized returns in
+    # data_manual/forecasts/, so no download is needed. pytest.ini adds
+    # --doctest-modules, so this runs the same tests as `doit run_pytest`.
+    - name: Test with pytest (including doctests)
       run: |
         source .venv/bin/activate
         pytest

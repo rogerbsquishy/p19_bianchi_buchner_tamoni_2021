@@ -1,21 +1,25 @@
-"""Load project configurations from .env files or from the command line.
+"""Project configuration: paths, credentials, and the analysis settings.
 
-Provides easy access to paths and credentials used in the project.
-Meant to be used as an imported module.
+Meant to be used as an imported module (``from settings import config``).
+Run on its own, it creates the data and output directories.
 
-If `settings.py` is run on its own, it will create the appropriate
-directories.
+There are two kinds of settings:
 
-For information about the rationale behind decouple and this module,
-see https://pypi.org/project/python-decouple/
+- **Machine facts and secrets** (``DATA_DIR``, ``OUTPUT_DIR``,
+  ``MANUAL_DATA_DIR``, ``WRDS_USERNAME``) and **operational switches** that
+  do not change what is computed (``BBT_RETRAIN``, ``BBT_N_JOBS``,
+  ``LIU_WU_URL``, ``FRED_MD_URL``). These may be set in ``.env``; see
+  ``.env.example``.
+- **Analysis settings** (``ANALYSIS_SETTINGS`` below): the sample window,
+  the out-of-sample start, the yield source, the training-window timing, and
+  the network ensemble size. They change the results, so they are committed
+  constants in this file and are **never read from** ``.env`` or the
+  environment: ``config()`` raises if one is set there. To change one for a
+  single run, pass it on the command line (``--BBT_NO_LOOKAHEAD=False``),
+  which is how ``dodo.py`` builds the original paper's timing; to change it
+  for the project, edit this file and commit.
 
-Note that decouple mentions that it will help to ensure that
-the project has "only one configuration module to rule all your instances."
-This is achieved by putting all the configuration into the `.env` file.
-You can have different sets of variables for difference instances,
-such as `.env.development` or `.env.production`. You would only
-need to copy over the settings from one into `.env` to switch
-over to the other configuration, for example.
+For information about decouple, see https://pypi.org/project/python-decouple/
 
 
 Example
@@ -29,20 +33,19 @@ print(f"Using DATA_DIR: {DATA_DIR}")
 ```
 and run
 ```
->>> python myexample.py --DATA_DIR=/path/to/data
+$ python myexample.py --DATA_DIR=/path/to/data
 /path/to/data
 ```
 and compare to
 ```
->>> export DATA_DIR=/path/to/other
->>> python myexample.py
+$ export DATA_DIR=/path/to/other
+$ python myexample.py
 /path/to/other
 ```
 
 """
 
 import sys
-from datetime import datetime
 from pathlib import Path
 from platform import system
 
@@ -66,17 +69,11 @@ def find_all_caps_cli_vars(argv=sys.argv):
     ```
 
     For example:
-    ```
-    >>> argv = [
-        '/opt/homebrew/Caskroom/mambaforge/base/envs/ftsf/lib/python3.12/site-packages/ipykernel_launcher.py',
-        '--f=/Users/jbejarano/Library/Jupyter/runtime/kernel-v37ea18e94713e364855d5610175b766ee99909eab.json',
-        '--DATA_DIR=/path/to/data',
-        '--MANUAL_DATA_DIR=/path/to/manual_data'
-    ]
-    >>> cli_vars = find_all_caps_cli_vars(argv)
-    >>> cli_vars
-    {'DATA_DIR': '/path/to/data', 'MANUAL_DATA_DIR': '/path/to/manual_data'}
-    ```
+
+    >>> argv = ["ipykernel_launcher.py", "--f=kernel.json",
+    ...         "--DATA_DIR=/path/to/data", "--MANUAL_DATA_DIR", "/path/to/manual"]
+    >>> find_all_caps_cli_vars(argv)
+    {'DATA_DIR': '/path/to/data', 'MANUAL_DATA_DIR': '/path/to/manual'}
     """
     result = {}
     i = 0
@@ -117,12 +114,9 @@ def get_os():
     os_name = system()
     if os_name == "Windows":
         return "windows"
-    elif os_name == "Darwin":
+    if os_name in ("Darwin", "Linux"):
         return "nix"
-    elif os_name == "Linux":
-        return "nix"
-    else:
-        return "unknown"
+    return "unknown"
 
 
 if "OS_TYPE" in cli_vars:
@@ -131,25 +125,39 @@ else:
     defaults["OS_TYPE"] = get_os()
 
 
-## Stata executable
-def get_stata_exe():
-    """Get the name of the Stata executable based on the OS type."""
-    if defaults["OS_TYPE"] == "windows":
-        return "StataMP-64.exe"
-    elif defaults["OS_TYPE"] == "nix":
-        return "stata-mp"
-    else:
-        raise ValueError("Unknown OS type")
-
-
-if "STATA_EXE" in cli_vars:
-    defaults["STATA_EXE"] = cli_vars["STATA_EXE"]
-else:
-    defaults["STATA_EXE"] = get_stata_exe()
-
-## Dates
-defaults["START_DATE"] = datetime.strptime("1913-01-01", "%Y-%m-%d")
-defaults["END_DATE"] = datetime.strptime("2024-12-31", "%Y-%m-%d")
+########################################################
+## Analysis settings (committed constants, never read from .env)
+########################################################
+# These change what is computed, so they live here and are under version
+# control. ``config()`` raises if any of them is set in ``.env`` or the
+# environment. Override one for a single run on the command line, e.g.
+# ``python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False``.
+ANALYSIS_SETTINGS = {
+    # Sample window: first and last forecast origin (YYYY-MM). With 12-month
+    # holding periods, returns are realized through BBT_SAMPLE_END + 12
+    # months. The paper's last origin is 2017-12 (returns through 2018-12).
+    "BBT_SAMPLE_START": "1971-08",
+    "BBT_SAMPLE_END": "2017-12",
+    # First out-of-sample forecast origin
+    "BBT_OOS_START": "1989-01",
+    # Zero-coupon yields: "liu_wu" (as in the paper) or "gsw" (robustness)
+    "BBT_YIELD_SOURCE": "liu_wu",
+    # Months between hyperparameter searches
+    "BBT_HYPER_FREQ": 48,
+    # Networks trained per model (nMC) and best networks averaged (nAvg)
+    "BBT_NN_NMC": 100,
+    "BBT_NN_NAVG": 10,
+    # True: training window ends 12 months before the origin (corrigendum).
+    # False: the original paper's look-ahead training window.
+    "BBT_NO_LOOKAHEAD": True,
+    # Multiplier on the network targets (1 = percent returns, 0.01 = decimal)
+    "BBT_NN_TARGET_SCALE": 1.0,
+}
+# Names that must never come from the environment. START_DATE and END_DATE are
+# the course template's names for a data window; this project's window is
+# BBT_SAMPLE_START / BBT_SAMPLE_END.
+NOT_FROM_ENV = set(ANALYSIS_SETTINGS) | {"START_DATE", "END_DATE"}
+defaults.update(ANALYSIS_SETTINGS)
 
 
 ## File paths
@@ -160,12 +168,11 @@ def if_relative_make_abs(path):
     Example
     -------
     ```
-    >>> if_relative_make_abs(Path('_data'))
-    WindowsPath('C:/Users/jdoe/GitRepositories/cookiecutter_chartbook/_data')
-
-    >>> if_relative_make_abs(Path("C:/Users/jdoe/GitRepositories/cookiecutter_chartbook/_output"))
-    WindowsPath('C:/Users/jdoe/GitRepositories/cookiecutter_chartbook/_output')
-    ```
+    >>> if_relative_make_abs(Path("_data")) == defaults["BASE_DIR"].resolve() / "_data"
+    True
+    >>> p = Path(__file__).absolute()
+    >>> if_relative_make_abs(p) == p.resolve()
+    True
     """
     path = Path(path)
     if path.is_absolute():
@@ -194,7 +201,7 @@ def config(
     """Config defines a variable that can be used in the project. The definition of variables follows
     an order of precedence:
     1. Command line arguments
-    2. Environment variables
+    2. Environment variables (raises for names in NOT_FROM_ENV)
     3. Settings.py file
     4. Defaults defined in-line in the local file
     5. Error
@@ -214,6 +221,13 @@ def config(
     # Use decouple but with a sentinel default to detect if it was found
     env_sentinel = object()
     env_value = _config(var_name, default=env_sentinel)
+    if env_value is not env_sentinel and var_name in NOT_FROM_ENV:
+        raise ValueError(
+            f"'{var_name}' changes what the pipeline computes, so it must not be "
+            f"set in .env or the environment. Remove it there; the committed "
+            f"value is in src/settings.py (ANALYSIS_SETTINGS). For a one-off "
+            f"run, pass --{var_name}=value on the command line."
+        )
     if env_value is not env_sentinel:
         # Found in environment
         if cast is not None:

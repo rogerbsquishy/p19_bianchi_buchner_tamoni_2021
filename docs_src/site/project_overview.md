@@ -2,7 +2,8 @@
 
 ## p19_bianchi_buchner_tamoni_2021
 
-Bond Risk Premiums with Machine Learning
+Replication of Bianchi, Büchner, and Tamoni (2021), "Bond Risk Premiums with
+Machine Learning," *Review of Financial Studies*, and its corrigendum.
 
 | Section | Description |
 |---------|-------------|
@@ -19,11 +20,7 @@ project_overview/data_sources
 project_overview/methodology
 ```
 
-## To-Do
+## Status
 
-- [ ] Define project goals and success criteria
-- [ ] Set up data pipeline and validate outputs
-- [ ] Explore and document datasets
-- [ ] Build initial charts and notebooks
-- [ ] Write up findings
-- [x] Initialize project from template
+See the README's "Replication status" and "Known gaps", and the tour
+notebook for the current numbers.

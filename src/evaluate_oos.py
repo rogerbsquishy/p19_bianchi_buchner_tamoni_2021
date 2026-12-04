@@ -1,4 +1,4 @@
-"""Evaluate out-of-sample forecasts: R2OOS and its significance.
+"""Evaluate out-of-sample forecasts: Tables 1/R1 and 2/R2 and Figure R1.
 
 Ports ``R2OOS`` and ``RSZ_Signif`` from the provided replication code. The
 benchmark is the historical-mean forecast produced by ``forecast_oos.py``
@@ -7,19 +7,31 @@ other models.
 
     R2OOS = 1 - sum (y - y_hat)^2 / sum (y - y_bar)^2
 
-Significance follows Rapach, Strauss, and Zhou (2010) / Clark and West (2007):
-regress ``(y - y_bar)^2 - (y - y_hat)^2 + (y_bar - y_hat)^2`` on a constant
-with Newey-West (12 lags) standard errors and report the one-sided p-value.
+Significance follows Clark and West (2007) / Rapach, Strauss, and Zhou
+(2010): regress ``(y - y_bar)^2 - (y - y_hat)^2 + (y_bar - y_hat)^2`` on a
+constant with Newey-West (12 lags) standard errors and report the one-sided
+p-value. As in the paper, p-values are shown only when R2OOS > 0.
 
-Outputs (in ``OUTPUT_DIR``):
+The "EW" column is the equal-weighted portfolio of the six bonds: its return
+is the average excess return across maturities and its forecast is the average
+forecast.
 
-- ``bbt_r2oos.csv`` / ``bbt_r2oos_pvalues.csv``: R2OOS (percent) and p-values,
-  models x maturities.
-- ``bbt_r2oos_table.tex``: LaTeX table in the layout of the paper's main
-  results table (stars for 10%, 5%, 1% significance).
-- ``bbt_cumulative_sse.png``: cumulative SSE difference versus the benchmark.
+Forecast combinations (corrigendum Tables R1 and R2) are built here from the
+saved network forecasts: an equal-weighted average across all networks of a
+table, and an average weighted by the inverse of each network's validation
+loss at each origin.
 
-With ``BBT_NO_LOOKAHEAD=False`` the file names get a ``_lookahead`` suffix.
+Outputs (in ``OUTPUT_DIR``, with a ``_lookahead`` suffix when
+``BBT_NO_LOOKAHEAD=False``):
+
+- ``table1_r2oos.csv`` / ``table2_r2oos.csv``: R2OOS (percent) and p-values
+  for every row, maturity, and EW, in the paper's row order.
+- ``table1_r2oos.tex`` / ``table2_r2oos.tex``: LaTeX tables in the paper's
+  layout.
+- ``r2oos_vs_paper.csv``: our R2OOS next to the target table (corrigendum for
+  the default timing, original paper for the look-ahead timing).
+- ``figure_r1_sse.png``: cumulative difference in squared forecast errors
+  versus the benchmark for the 10-year bond (corrigendum Figure R1).
 """
 
 from pathlib import Path
@@ -29,41 +41,13 @@ import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import t as tdist
 
-from forecast_oos import FORECAST_DIR, RUN_SUFFIX
+from forecast_oos import FORECAST_DIR, NO_LOOKAHEAD, RUN_SUFFIX
+from paper_tables import COLS, FIGURE_R1_MODELS, TABLE1, TABLE2, all_rows
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
 BENCHMARK = "HistoricalMean"
-
-# Display order and labels for the results table
-MODEL_LABELS = {
-    "PCA_fwd": "PCA",
-    "PLS_fwd": "PLS",
-    "Ridge_fwd": "Ridge",
-    "Lasso_fwd": "Lasso",
-    "ElasticNet_fwd": "Elastic net",
-    "RF_fwd": "Random forest",
-    "ET_fwd": "Extreme trees",
-    "NN1Layer_fwd": "NN, 1 layer (3)",
-    "PCA_macro_fwd": "PCA",
-    "PLS_macro_fwd": "PLS",
-    "Ridge_macro_fwd": "Ridge",
-    "Lasso_macro_fwd": "Lasso",
-    "ElasticNet_macro_fwd": "Elastic net",
-    "RF_macro_fwd": "Random forest",
-    "ET_macro_fwd": "Extreme trees",
-    "NN3LayerExog": "NN, 3 layers (32-16-8)",
-    "NN1LayerEnsemExog": "NN, group ensemble",
-}
-PANELS = {
-    "A. Forward rates only": [
-        k for k in MODEL_LABELS if k.endswith("_fwd") and "macro" not in k
-    ],
-    "B. Macro variables and forward rates": [
-        k for k in MODEL_LABELS if "macro" in k or k.startswith("NN3") or "Ensem" in k
-    ],
-}
 
 
 def r2_oos(y_true, y_forecast, y_bench):
@@ -96,68 +80,149 @@ def clark_west_pvalue(y_true, y_forecast, y_bench, maxlags=12):
     return float(1 - tdist.cdf(res.tvalues[0], res.nobs - 1))
 
 
+def with_ew(df):
+    """Append the equal-weighted portfolio column ``EW`` (row mean)."""
+    out = df.copy()
+    out["EW"] = df.mean(axis=1)
+    return out
+
+
 def load_forecasts(forecast_dir=FORECAST_DIR):
     forecast_dir = Path(forecast_dir)
     return {p.stem: pd.read_parquet(p) for p in sorted(forecast_dir.glob("*.parquet"))}
 
 
+def load_agg_val_loss(name, index, forecast_dir=FORECAST_DIR):
+    """Per-origin validation loss of a network's averaged ensemble."""
+    path = Path(forecast_dir) / f"{name}_members.npz"
+    if not path.exists():
+        return None
+    z = np.load(path)
+    s = pd.Series(np.nan, index=index)
+    s.iloc[z["origins"]] = z["agg_val_loss"]
+    return s
+
+
+def add_combinations(forecasts, forecast_dir=FORECAST_DIR):
+    """Add the EW and inverse-validation-loss NN combinations per table."""
+    from bbt_nn import NN_FWD_MODELS, NN_MACRO_MODELS
+
+    for tag, names in (("fwd", NN_FWD_MODELS), ("macro", NN_MACRO_MODELS)):
+        names = [n for n in names if n in forecasts]
+        if len(names) < 2:
+            continue
+        stack = np.stack([forecasts[n].to_numpy() for n in names])  # (N, T, M)
+        index, columns = forecasts[names[0]].index, forecasts[names[0]].columns
+        forecasts[f"NNavgEW_{tag}"] = pd.DataFrame(
+            stack.mean(axis=0), index=index, columns=columns
+        )
+        losses = [load_agg_val_loss(n, index, forecast_dir) for n in names]
+        if all(v is not None for v in losses):
+            w = 1.0 / np.stack([v.to_numpy() for v in losses])  # (N, T)
+            w = w / w.sum(axis=0, keepdims=True)
+            forecasts[f"NNavgVL_{tag}"] = pd.DataFrame(
+                np.einsum("nt,ntm->tm", w, stack), index=index, columns=columns
+            )
+    return forecasts
+
+
 def evaluate(forecasts, realized, benchmark=BENCHMARK):
-    """R2OOS (percent) and p-values for every model and maturity."""
+    """R2OOS (percent) and p-values for every model, maturity, and EW."""
     bench = forecasts[benchmark]
     oos = bench.dropna(how="all").index
-    realized = realized.loc[oos]
+    y = with_ew(realized.loc[oos])
+    b = with_ew(bench.loc[oos])
     r2, pv = {}, {}
     for name, fc in forecasts.items():
         if name == benchmark:
             continue
-        fc = fc.loc[oos]
-        r2[name] = {
-            c: 100 * r2_oos(realized[c], fc[c], bench.loc[oos, c])
-            for c in realized.columns
-        }
-        pv[name] = {
-            c: clark_west_pvalue(realized[c], fc[c], bench.loc[oos, c])
-            for c in realized.columns
-        }
+        f = with_ew(fc.loc[oos])
+        r2[name] = {c: 100 * r2_oos(y[c], f[c], b[c]) for c in y.columns}
+        pv[name] = {c: clark_west_pvalue(y[c], f[c], b[c]) for c in y.columns}
     return pd.DataFrame(r2).T, pd.DataFrame(pv).T
 
 
-def _stars(p):
+def table_frame(table, r2, pv):
+    """Rows of a paper table with our R2OOS and p-values (p only if R2 > 0)."""
+    rows = []
+    for panel, model, label, _, _ in all_rows(table):
+        if model not in r2.index:
+            continue
+        row = {"panel": panel, "model": model, "label": label}
+        for c in COLS:
+            row[c] = r2.loc[model, c]
+        for c in COLS:
+            p = pv.loc[model, c]
+            row[f"p_{c}"] = p if r2.loc[model, c] > 0 else np.nan
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("model")
+
+
+def _stars(r2, p):
+    if not (r2 > 0) or np.isnan(p):
+        return ""
     return "^{***}" if p < 0.01 else "^{**}" if p < 0.05 else "^{*}" if p < 0.10 else ""
 
 
-def to_latex_table(r2, pv, oos_label):
-    """LaTeX tabular with one panel per predictor set."""
-    cols = list(r2.columns)
-    header = " & ".join(f"$rx^{{({c[2:]})}}$" for c in cols)
+def to_latex_table(frame, caption):
+    """LaTeX tabular in the paper's layout (R2OOS with significance stars)."""
+    head = " & ".join([f"$xr^{{({c[2:]})}}$" for c in COLS[:-1]] + [r"$xr^{(EW)}$"])
     lines = [
-        r"\begin{tabular}{l" + "r" * len(cols) + "}",
+        r"\begin{tabular}{l" + "r" * len(COLS) + "}",
         r"\toprule",
-        rf"Model & {header} \\",
+        rf"Model & {head} \\",
         r"\midrule",
     ]
-    for panel, names in PANELS.items():
-        names = [n for n in names if n in r2.index]
-        if not names:
-            continue
-        lines.append(rf"\multicolumn{{{len(cols) + 1}}}{{l}}{{\textit{{{panel}}}}} \\")
-        for n in names:
+    for panel, block in frame.groupby("panel", sort=False):
+        lines.append(rf"\multicolumn{{{len(COLS) + 1}}}{{l}}{{\textit{{{panel}}}}} \\")
+        for _, row in block.iterrows():
             cells = " & ".join(
-                f"${r2.loc[n, c]:.1f}{_stars(pv.loc[n, c])}$" for c in cols
+                f"${row[c]:.1f}{_stars(row[c], row[f'p_{c}'])}$" for c in COLS
             )
-            lines.append(rf"\quad {MODEL_LABELS[n]} & {cells} \\")
+            lines.append(rf"\quad {row['label']} & {cells} \\")
         lines.append(r"\midrule")
     lines[-1] = r"\bottomrule"
     lines += [
         r"\end{tabular}",
         "",
-        rf"% R2OOS in percent relative to the historical mean, {oos_label}.",
-        "% Stars: Clark-West one-sided p-value < 0.10 (*), 0.05 (**), 0.01 (***).",
+        f"% {caption}",
+        "% R2OOS in percent relative to the historical mean. Stars (shown only",
+        "% when R2OOS > 0): Clark-West one-sided p-value < 0.10 (*), 0.05 (**),",
+        "% 0.01 (***).",
     ]
     return "\n".join(lines)
 
 
-def plot_cumulative_sse(forecasts, realized, path, maturity="xr2", benchmark=BENCHMARK):
+def versus_paper(r2, no_lookahead=NO_LOOKAHEAD):
+    """Our R2OOS next to the published row it replicates, with the gap.
+
+    The target is the corrigendum for the default timing and the original
+    paper for the look-ahead timing.
+    """
+    target = "corrigendum" if no_lookahead else "original"
+    rows = []
+    for table_name, table in (("Table 1", TABLE1), ("Table 2", TABLE2)):
+        for panel, model, label, orig, corr in all_rows(table):
+            paper = corr if no_lookahead else orig
+            if paper is None or model not in r2.index:
+                continue
+            for c, p in zip(COLS, paper):
+                rows.append(
+                    {
+                        "table": table_name,
+                        "model": model,
+                        "label": label,
+                        "column": c,
+                        "ours": r2.loc[model, c],
+                        target: p,
+                        "gap": r2.loc[model, c] - p,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def plot_figure_r1(forecasts, realized, path, benchmark=BENCHMARK, maturity="xr10"):
+    """Corrigendum Figure R1: cumulative scaled squared-error difference."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -165,22 +230,21 @@ def plot_cumulative_sse(forecasts, realized, path, maturity="xr2", benchmark=BEN
 
     bench = forecasts[benchmark][maturity].dropna()
     y = realized.loc[bench.index, maturity]
-    fig, ax = plt.subplots(figsize=(9, 5))
-    for name in [n for names in PANELS.values() for n in names]:
-        if name not in forecasts:
-            continue
-        fc = forecasts[name].loc[bench.index, maturity]
-        diff = np.square(y - bench) - np.square(y - fc)
-        style = (
-            "-"
-            if ("macro" in name or name.startswith("NN3") or "Ensem" in name)
-            else "--"
-        )
-        ax.plot(diff.index, diff.cumsum(), style, label=name, linewidth=1.2)
-    ax.axhline(0, color="black", linewidth=0.8)
-    ax.set_title(f"Cumulative SSE(benchmark) - SSE(model), {maturity[2:]}-year bond")
-    ax.set_ylabel("Squared percent")
-    ax.legend(fontsize=7, ncol=2)
+    scale = (len(y) - 1) * y.var()
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharey=True)
+    titles = {
+        "fwd": "Neural net, forward rates, 10-year maturity",
+        "macro": "Neural net, macro + fwd rates, 10-year maturity",
+    }
+    for ax, (tag, model) in zip(axes, FIGURE_R1_MODELS.items()):
+        if model in forecasts:
+            f = forecasts[model].loc[bench.index, maturity]
+            diff = (np.square(y - bench) - np.square(y - f)) / scale
+            ax.plot(diff.index, diff.cumsum(), linewidth=1.2, label=model)
+            ax.legend(fontsize=8)
+        ax.axhline(0, color="black", linewidth=0.8)
+        ax.set_title(titles[tag], fontsize=10)
+    axes[0].set_ylabel("Cumulative scaled SSE(EH) - SSE(model)")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -196,27 +260,33 @@ def main():
         raise FileNotFoundError(
             f"Run `python src/forecast_oos.py --models {BENCHMARK}` first."
         )
+    forecasts = add_combinations(forecasts)
     r2, pv = evaluate(forecasts, realized)
-    order = [n for names in PANELS.values() for n in names if n in r2.index]
-    order += [n for n in r2.index if n not in order]
-    r2, pv = r2.loc[order], pv.loc[order]
 
     oos = forecasts[BENCHMARK].dropna(how="all").index
-    oos_label = f"forecast origins {oos[0]:%Y:%m}--{oos[-1]:%Y:%m}"
+    timing = "no look-ahead (corrigendum)" if NO_LOOKAHEAD else "look-ahead (original)"
+    caption = f"Forecast origins {oos[0]:%Y:%m}--{oos[-1]:%Y:%m}, {timing} timing."
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    r2.round(2).to_csv(OUTPUT_DIR / f"bbt_r2oos{RUN_SUFFIX}.csv")
-    pv.round(4).to_csv(OUTPUT_DIR / f"bbt_r2oos_pvalues{RUN_SUFFIX}.csv")
-    (OUTPUT_DIR / f"bbt_r2oos_table{RUN_SUFFIX}.tex").write_text(
-        to_latex_table(r2, pv, oos_label)
-    )
-    plot_cumulative_sse(
-        forecasts, realized, OUTPUT_DIR / f"bbt_cumulative_sse{RUN_SUFFIX}.png"
-    )
+    for i, table in ((1, TABLE1), (2, TABLE2)):
+        frame = table_frame(table, r2, pv)
+        frame.round(4).to_csv(OUTPUT_DIR / f"table{i}_r2oos{RUN_SUFFIX}.csv")
+        (OUTPUT_DIR / f"table{i}_r2oos{RUN_SUFFIX}.tex").write_text(
+            to_latex_table(frame, f"Table {i}. {caption}")
+        )
+        with pd.option_context("display.width", 160, "display.precision", 1):
+            print(f"\nTable {i}: R2OOS (%), {caption}")
+            print(frame[["label", *COLS]].to_string())
 
-    with pd.option_context("display.width", 140, "display.precision", 1):
-        print(f"R2OOS (%), {oos_label}")
-        print(r2)
+    vs = versus_paper(r2)
+    vs.round(2).to_csv(OUTPUT_DIR / f"r2oos_vs_paper{RUN_SUFFIX}.csv", index=False)
+    summary = vs.groupby(["table", "model"], sort=False)["gap"].apply(
+        lambda g: g.abs().mean()
+    )
+    print("\nMean absolute gap to the published table (pp):")
+    print(summary.round(1).to_string())
+
+    plot_figure_r1(forecasts, realized, OUTPUT_DIR / f"figure_r1_sse{RUN_SUFFIX}.png")
 
 
 if __name__ == "__main__":

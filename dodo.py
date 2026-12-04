@@ -7,11 +7,12 @@ like a Makefile, but is Python-based
 ## Configuration and Helpers for PyDoit
 #######################################
 ## Make sure the src folder is in the path
+import shlex
+import shutil
 import sys
 
 sys.path.insert(1, "./src/")
 
-import shutil
 from os import environ
 from pathlib import Path
 
@@ -24,55 +25,70 @@ BASE_DIR = config("BASE_DIR")
 DATA_DIR = config("DATA_DIR")
 MANUAL_DATA_DIR = config("MANUAL_DATA_DIR")
 OUTPUT_DIR = config("OUTPUT_DIR")
-OS_TYPE = config("OS_TYPE")
-USER = config("USER")
 
 ## Helpers for handling Jupyter Notebook tasks
 environ["PYDEVD_DISABLE_FILE_VALIDATION"] = "1"
 
-# fmt: off
-## Helper functions for automatic execution of Jupyter notebooks
+## Helpers for the notebook task. Paths are quoted for the shell because the
+## project folder may contain spaces (e.g. "Application Support" on macOS).
+def jupytext_to_notebook(pyfile_path, notebook_path):
+    py, nb = shlex.quote(str(pyfile_path)), shlex.quote(str(notebook_path))
+    return f"jupytext --to notebook --output {nb} {py}"
+
+
 def jupyter_execute_notebook(notebook_path):
-    return f"jupyter nbconvert --execute --to notebook --ClearMetadataPreprocessor.enabled=True --inplace {notebook_path}"
+    nb = shlex.quote(str(notebook_path))
+    return (
+        "jupyter nbconvert --execute --to notebook "
+        f"--ClearMetadataPreprocessor.enabled=True --inplace {nb}"
+    )
+
+
 def jupyter_to_html(notebook_path, output_dir=OUTPUT_DIR):
-    return f"jupyter nbconvert --to html --output-dir={output_dir} {notebook_path}"
-def jupyter_to_md(notebook_path, output_dir=OUTPUT_DIR):
-    """Requires jupytext"""
-    return f"jupytext --to markdown --output-dir={output_dir} {notebook_path}"
-def jupyter_clear_output(notebook_path):
-    """Clear the output of a notebook"""
-    return f"jupyter nbconvert --ClearOutputPreprocessor.enabled=True --ClearMetadataPreprocessor.enabled=True --inplace {notebook_path}"
-# fmt: on
+    nb, out = shlex.quote(str(notebook_path)), shlex.quote(str(output_dir))
+    return f"jupyter nbconvert --to html --output-dir={out} {nb}"
 
 
 def mv(from_path, to_path):
-    """Move a file to a folder"""
-    from_path = Path(from_path)
-    to_path = Path(to_path)
-    to_path.mkdir(parents=True, exist_ok=True)
-    if OS_TYPE == "nix":
-        command = f"mv {from_path} {to_path}"
-    else:
-        command = f"move {from_path} {to_path}"
-    return command
+    """doit action that moves a file into a folder (no shell, any OS)."""
+
+    def _mv():
+        dest = Path(to_path)
+        dest.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(from_path), str(dest / Path(from_path).name))
+
+    return _mv
 
 
-def copy_file(origin_path, destination_path, mkdir=True):
-    """Create a Python action for copying a file."""
+##################################################################
+## Replication of Bianchi, Buchner, and Tamoni (2021)
+##################################################################
+# `doit` with no arguments runs every task below, in dependency order:
+# pull -> build dataset -> validate -> forecasts (restored from the committed
+# cache unless BBT_RETRAIN=True) -> tables and figures -> tests -> notebook ->
+# LaTeX report -> ChartBook site.
 
-    def _copy_file():
-        origin = Path(origin_path)
-        dest = Path(destination_path)
-        if mkdir:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(origin, dest)
+from bbt_models import sklearn_models
+from bbt_nn import NN_SPECS
 
-    return _copy_file
-
-
-##################################
-## Begin rest of PyDoit tasks here
-##################################
+BBT_SKLEARN_MODELS = list(sklearn_models())
+BBT_NN_MODELS = list(NN_SPECS)
+BBT_ALL_MODELS = BBT_SKLEARN_MODELS + BBT_NN_MODELS
+BBT_DATASET = [
+    DATA_DIR / f
+    for f in [
+        "bbt_forward_rates.parquet",
+        "bbt_macro.parquet",
+        "bbt_excess_returns.parquet",
+        "bbt_macro_groups.parquet",
+    ]
+]
+BBT_LOOKAHEAD_FLAG = "--BBT_NO_LOOKAHEAD=False"
+# Timing runs: (doit sub-task suffix, CLI flag, forecast dir, output suffix)
+BBT_TIMINGS = [
+    ("", "", "oos_forecasts", ""),
+    ("_lookahead", BBT_LOOKAHEAD_FLAG, "oos_forecasts_lookahead", "_lookahead"),
+]
 
 
 def task_config():
@@ -86,92 +102,31 @@ def task_config():
 
 
 def task_pull():
-    """Pull data from external sources"""
+    """Pull Liu-Wu and GSW yields, the FRED-MD macro panel, and USREC"""
     yield {
-        "name": "fred",
-        "doc": "Pull data from FRED",
-        "actions": [
-            "python ./src/settings.py",
-            "python ./src/pull_fred.py",
-        ],
-        "targets": [DATA_DIR / "fred.parquet"],
-        "file_dep": ["./src/settings.py", "./src/pull_fred.py"],
+        "name": "liu_wu_yields",
+        "doc": "Liu and Wu (2021) zero-coupon yields (used in the paper)",
+        "actions": ["python ./src/settings.py", "python ./src/pull_liu_wu.py"],
+        "targets": [DATA_DIR / "liu_wu_yields.parquet"],
+        "file_dep": ["./src/settings.py", "./src/pull_liu_wu.py"],
         "clean": [],
     }
-    yield {
-        "name": "ofr",
-        "doc": "Pull data from OFR API",
-        "actions": [
-            "python ./src/settings.py",
-            "python ./src/pull_ofr_api_data.py",
-        ],
-        "targets": [DATA_DIR / "ofr_public_repo_data.parquet"],
-        "file_dep": ["./src/settings.py", "./src/pull_ofr_api_data.py"],
-        "clean": [],
-    }
-    yield {
-        "name": "crsp_stock",
-        "doc": "Pull CRSP stock data from WRDS",
-        "actions": [
-            "python ./src/settings.py",
-            "python ./src/pull_CRSP_stock.py",
-        ],
-        "targets": [DATA_DIR / "CRSP_monthly_stock.parquet"],
-        "file_dep": ["./src/settings.py", "./src/pull_CRSP_stock.py"],
-        "clean": [],
-    }
-    yield {
-        "name": "crsp_compustat",
-        "doc": "Pull CRSP Compustat data from WRDS",
-        "actions": [
-            "python ./src/settings.py",
-            "python ./src/pull_CRSP_Compustat.py",
-        ],
-        "targets": [DATA_DIR / "CRSP_Compustat.parquet"],
-        "file_dep": ["./src/settings.py", "./src/pull_CRSP_Compustat.py"],
-        "clean": [],
-    }
-
-
-##################################################################
-## Replication of Bianchi, Buchner, and Tamoni (2021)
-##################################################################
-
-BBT_SKLEARN_MODELS = [
-    "HistoricalMean",
-    "PCA_fwd", "PLS_fwd", "Ridge_fwd", "Lasso_fwd", "ElasticNet_fwd", "RF_fwd", "ET_fwd",
-    "PCA_macro_fwd", "PLS_macro_fwd", "Ridge_macro_fwd", "Lasso_macro_fwd",
-    "ElasticNet_macro_fwd", "RF_macro_fwd", "ET_macro_fwd",
-]  # fmt: skip
-BBT_NN_MODELS = ["NN1Layer_fwd", "NN3LayerExog", "NN1LayerEnsemExog"]
-BBT_DATASET = [
-    DATA_DIR / f
-    for f in [
-        "bbt_forward_rates.parquet",
-        "bbt_macro.parquet",
-        "bbt_excess_returns.parquet",
-        "bbt_macro_groups.parquet",
-    ]
-]
-
-
-def task_pull_bbt():
-    """Pull GSW zero-coupon yields and the FRED-MD macro panel"""
     yield {
         "name": "gsw_yields",
-        "doc": "Gurkaynak, Sack, and Wright (2007) yield curve from the Fed",
-        "actions": ["python ./src/settings.py", "python ./src/load_fed_yield_curve.py"],
+        "doc": "Gurkaynak, Sack, and Wright (2007) yield curve (validation, robustness)",
+        "actions": ["python ./src/settings.py", "python ./src/pull_fed_yield_curve.py"],
         "targets": [DATA_DIR / "fed_yield_curve.parquet"],
-        "file_dep": ["./src/settings.py", "./src/load_fed_yield_curve.py"],
+        "file_dep": ["./src/settings.py", "./src/pull_fed_yield_curve.py"],
         "clean": [],
     }
     yield {
         "name": "fred_md",
-        "doc": "FRED-MD (manual file, official URL, or rebuilt from FRED)",
+        "doc": "FRED-MD (manual file, official URL, or rebuilt from FRED) and USREC",
         "actions": ["python ./src/settings.py", "python ./src/pull_fred_md.py"],
         "targets": [
             DATA_DIR / "fred_md_raw.parquet",
             DATA_DIR / "fred_md_tcodes.parquet",
+            DATA_DIR / "usrec.parquet",
         ],
         "file_dep": [
             "./src/settings.py",
@@ -189,7 +144,8 @@ def task_build_bbt_dataset():
         "targets": BBT_DATASET,
         "file_dep": [
             "./src/build_bbt_dataset.py",
-            DATA_DIR / "fed_yield_curve.parquet",
+            "./src/settings.py",
+            DATA_DIR / "liu_wu_yields.parquet",
             DATA_DIR / "fred_md_raw.parquet",
             DATA_DIR / "fred_md_tcodes.parquet",
         ],
@@ -197,252 +153,221 @@ def task_build_bbt_dataset():
     }
 
 
-def task_forecast_oos():
-    """Recursive out-of-sample forecasts, one sub-task per model"""
-    for model in BBT_SKLEARN_MODELS + BBT_NN_MODELS:
-        model_file = "bbt_nn.py" if model in BBT_NN_MODELS else "bbt_models.py"
-        yield {
-            "name": model,
-            "actions": [f"python ./src/forecast_oos.py --models {model}"],
-            "targets": [DATA_DIR / "oos_forecasts" / f"{model}.parquet"],
-            "file_dep": [
-                "./src/forecast_oos.py",
-                f"./src/{model_file}",
-                *BBT_DATASET,
-            ],
-            "clean": True,
-            "verbosity": 2,
-        }
+def task_validate_data():
+    """Data validation: reconcile Liu-Wu against GSW, identities, coverage.
 
-
-def task_evaluate_oos():
-    """R2OOS table and figure"""
+    Stops the pipeline (non-zero exit) when a check fails, so no forecasts,
+    tables, or figures are built on bad data. Writes a table and a figure of
+    the results either way.
+    """
     return {
-        "actions": ["python ./src/evaluate_oos.py"],
+        "actions": ["python ./src/validate_data.py"],
         "targets": [
-            OUTPUT_DIR / "bbt_r2oos.csv",
-            OUTPUT_DIR / "bbt_r2oos_pvalues.csv",
-            OUTPUT_DIR / "bbt_r2oos_table.tex",
-            OUTPUT_DIR / "bbt_cumulative_sse.png",
+            OUTPUT_DIR / "validation_checks.csv",
+            OUTPUT_DIR / "validation_checks.tex",
+            OUTPUT_DIR / "validation_yield_reconciliation.png",
         ],
         "file_dep": [
-            "./src/evaluate_oos.py",
-            *[
-                DATA_DIR / "oos_forecasts" / f"{m}.parquet"
-                for m in BBT_SKLEARN_MODELS + BBT_NN_MODELS
-            ],
+            "./src/validate_data.py",
+            "./src/settings.py",
+            DATA_DIR / "liu_wu_yields.parquet",
+            DATA_DIR / "fed_yield_curve.parquet",
+            *BBT_DATASET,
         ],
         "clean": True,
         "verbosity": 2,
     }
 
 
-def task_summary_stats():
-    """Generate summary statistics tables"""
-    file_dep = ["./src/example_table.py"]
-    file_output = [
-        "example_table.tex",
-        "pandas_to_latex_simple_table1.tex",
-    ]
-    targets = [OUTPUT_DIR / file for file in file_output]
-
+def task_data_summary():
+    """Data panel: summary statistics tables and coverage figure"""
     return {
-        "actions": [
-            "python ./src/example_table.py",
-            "python ./src/pandas_to_latex_demo.py",
-        ],
-        "targets": targets,
-        "file_dep": file_dep,
-        "clean": True,
-    }
-
-
-def task_example_plot():
-    """Example plots"""
-    file_dep = [Path("./src") / file for file in ["example_plot.py", "pull_fred.py"]]
-    file_output = ["example_plot.png"]
-    targets = [OUTPUT_DIR / file for file in file_output]
-
-    return {
-        "actions": [
-            "python ./src/example_plot.py",
-        ],
-        "targets": targets,
-        "file_dep": file_dep,
-        "clean": True,
-    }
-
-
-def task_chart_repo_rates():
-    """Example charts for Chartbook"""
-    file_dep = [
-        "./src/pull_fred.py",
-        "./src/chart_relative_repo_rates.py",
-    ]
-    targets = [
-        DATA_DIR / "repo_public.parquet",
-        DATA_DIR / "repo_public.xlsx",
-        DATA_DIR / "repo_public_relative_fed.parquet",
-        DATA_DIR / "repo_public_relative_fed.xlsx",
-        OUTPUT_DIR / "repo_rates.html",
-        OUTPUT_DIR / "repo_rates_normalized.html",
-        OUTPUT_DIR / "repo_rates_normalized_w_balance_sheet.html",
-    ]
-
-    return {
-        "actions": [
-            "python ./src/chart_relative_repo_rates.py",
-        ],
-        "targets": targets,
-        "file_dep": file_dep,
-        "clean": True,
-    }
-
-
-notebook_tasks = {
-    "01_example_notebook_interactive.ipynb.py": {
-        "path": "./src/01_example_notebook_interactive.ipynb.py",
-        "file_dep": [],
-        "targets": [],
-    },
-    "02_example_with_dependencies.ipynb.py": {
-        "path": "./src/02_example_with_dependencies.ipynb.py",
-        "file_dep": ["./src/pull_fred.py"],
-        "targets": [OUTPUT_DIR / "GDP_graph.png"],
-    },
-    "03_public_repo_summary_charts.ipynb.py": {
-        "path": "./src/03_public_repo_summary_charts.ipynb.py",
-        "file_dep": [
-            "./src/pull_fred.py",
-            "./src/pull_ofr_api_data.py",
-            "./src/pull_public_repo_data.py",
-        ],
+        "actions": ["python ./src/data_summary.py"],
         "targets": [
-            OUTPUT_DIR / "repo_rate_spikes_and_relative_reserves_levels.png",
-            OUTPUT_DIR / "rates_relative_to_midpoint.png",
+            OUTPUT_DIR / "data_summary_returns.csv",
+            OUTPUT_DIR / "data_summary_macro.csv",
+            OUTPUT_DIR / "data_coverage.png",
         ],
-    },
-}
+        "file_dep": ["./src/data_summary.py", *BBT_DATASET],
+        "clean": True,
+    }
 
 
-# fmt: off
-def task_run_notebooks():
-    """Preps the notebooks for presentation format.
-    Execute notebooks if the script version of it has been changed.
+def task_forecast_oos():
+    """Out-of-sample forecasts, one sub-task per model and timing.
+
+    Models are restored from the committed cache in data_manual/forecasts/
+    when it matches the sample settings; set BBT_RETRAIN=True to re-estimate
+    everything (many hours for the networks; see README).
     """
-    for notebook in notebook_tasks.keys():
-        pyfile_path = Path(notebook_tasks[notebook]["path"])
-        notebook_path = pyfile_path.with_suffix("")  # strips .py, leaves .ipynb
-        notebook_name = notebook_path.stem  # e.g. "01_example_notebook_interactive"
+    for suffix, flag, fdir, _ in BBT_TIMINGS:
+        for model in BBT_ALL_MODELS:
+            model_file = "bbt_nn.py" if model in BBT_NN_MODELS else "bbt_models.py"
+            cached = MANUAL_DATA_DIR / "forecasts" / fdir / f"{model}.parquet"
+            yield {
+                "name": f"{model}{suffix}",
+                "actions": [f"python ./src/forecast_oos.py --models {model} {flag}"],
+                "targets": [DATA_DIR / fdir / f"{model}.parquet"],
+                "file_dep": [
+                    "./src/forecast_oos.py",
+                    "./src/forecast_cache.py",
+                    f"./src/{model_file}",
+                    *BBT_DATASET,
+                    *([cached] if cached.exists() else []),
+                ],
+                # Forecasts are only built on data that passed validation
+                "task_dep": ["validate_data"],
+                "clean": True,
+                "verbosity": 2,
+            }
+
+
+def _forecast_deps(fdir):
+    return [DATA_DIR / fdir / f"{m}.parquet" for m in BBT_ALL_MODELS]
+
+
+def task_evaluate_oos():
+    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
         yield {
-            "name": notebook,
-            "actions": [
-                """python -c "import sys; from datetime import datetime; print(f'Start """ + notebook + """: {datetime.now()}', file=sys.stderr)" """,
-                f"jupytext --to notebook --output {notebook_path} {pyfile_path}",
-                jupyter_execute_notebook(notebook_path),
-                jupyter_to_html(notebook_path),
-                mv(notebook_path, OUTPUT_DIR),
-                """python -c "import sys; from datetime import datetime; print(f'End """ + notebook + """: {datetime.now()}', file=sys.stderr)" """,
-            ],
-            "file_dep": [
-                pyfile_path,
-                *notebook_tasks[notebook]["file_dep"],
-            ],
+            "name": f"r2oos{suffix}",
+            "actions": [f"python ./src/evaluate_oos.py {flag}"],
             "targets": [
-                OUTPUT_DIR / f"{notebook_name}.html",
-                *notebook_tasks[notebook]["targets"],
+                OUTPUT_DIR / f"table1_r2oos{out}.csv",
+                OUTPUT_DIR / f"table2_r2oos{out}.csv",
+                OUTPUT_DIR / f"table1_r2oos{out}.tex",
+                OUTPUT_DIR / f"table2_r2oos{out}.tex",
+                OUTPUT_DIR / f"r2oos_vs_paper{out}.csv",
+                OUTPUT_DIR / f"figure_r1_sse{out}.png",
             ],
+            "file_dep": ["./src/evaluate_oos.py", "./src/paper_tables.py",
+                         *_forecast_deps(fdir)],
+            "clean": True,
+            "verbosity": 2,
+        }
+
+
+def task_portfolio():
+    """Table 5 / R3 Panel A (mean-variance CER) and Table 6 (Sharpe ratios)"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
+        yield {
+            "name": f"cer{suffix}",
+            "actions": [f"python ./src/portfolio.py {flag}"],
+            "targets": [
+                OUTPUT_DIR / f"table5_cer{out}.csv",
+                OUTPUT_DIR / f"table5_cer_corrigendum{out}.csv",
+                OUTPUT_DIR / f"table6_sharpe{out}.csv",
+            ],
+            "file_dep": ["./src/portfolio.py", "./src/paper_tables.py",
+                         DATA_DIR / "usrec.parquet", *_forecast_deps(fdir)],
+            "clean": True,
+            "verbosity": 2,
+        }
+
+
+def task_variable_importance():
+    """Figure 5: gradient-based importance of the macro variables"""
+    for suffix, flag, fdir, out in BBT_TIMINGS:
+        yield {
+            "name": f"figure5{suffix}",
+            "actions": [f"python ./src/variable_importance.py {flag}"],
+            "targets": [OUTPUT_DIR / f"figure5_variable_importance{out}.png"],
+            "file_dep": ["./src/variable_importance.py",
+                         DATA_DIR / fdir / "Ensem1L_net.parquet"],
             "clean": True,
         }
-# fmt: on
-
-###############################################################
-## Task below is for LaTeX compilation
-###############################################################
 
 
-def task_compile_latex_docs():
-    """Compile the LaTeX documents to PDFs"""
-    file_dep = [
-        "./reports/report_example.tex",
-        "./reports/my_article_header.sty",
-        "./reports/slides_example.tex",
-        "./reports/my_beamer_header.sty",
-        "./reports/my_common_header.sty",
-        "./reports/report_simple_example.tex",
-        "./reports/slides_simple_example.tex",
-        # Generated inputs. The reports typeset a placeholder for a missing one
-        # instead of failing, so list them here to have doit build them first.
-        OUTPUT_DIR / "example_plot.png",
-        OUTPUT_DIR / "example_table.tex",
-        OUTPUT_DIR / "pandas_to_latex_simple_table1.tex",
+def task_reconciliation():
+    """Original vs. corrigendum: both timings against both papers"""
+    deps = [
+        OUTPUT_DIR / f"{name}{out}.csv"
+        for _, _, _, out in BBT_TIMINGS
+        for name in ("table1_r2oos", "table2_r2oos", "table5_cer",
+                     "table5_cer_corrigendum")
     ]
-    targets = [
-        "./reports/report_example.pdf",
-        "./reports/slides_example.pdf",
-        "./reports/report_simple_example.pdf",
-        "./reports/slides_simple_example.pdf",
-    ]
-
     return {
-        "actions": [
-            # My custom LaTeX templates
-            "latexmk -xelatex -halt-on-error -cd ./reports/report_example.tex",  # Compile
-            "latexmk -xelatex -halt-on-error -c -cd ./reports/report_example.tex",  # Clean
-            "latexmk -xelatex -halt-on-error -cd ./reports/slides_example.tex",  # Compile
-            "latexmk -xelatex -halt-on-error -c -cd ./reports/slides_example.tex",  # Clean
-            # Simple templates based on small adjustments to Overleaf templates
-            "latexmk -xelatex -halt-on-error -cd ./reports/report_simple_example.tex",  # Compile
-            "latexmk -xelatex -halt-on-error -c -cd ./reports/report_simple_example.tex",  # Clean
-            "latexmk -xelatex -halt-on-error -cd ./reports/slides_simple_example.tex",  # Compile
-            "latexmk -xelatex -halt-on-error -c -cd ./reports/slides_simple_example.tex",  # Clean
+        "actions": ["python ./src/reconciliation.py"],
+        "targets": [
+            OUTPUT_DIR / "reconciliation_r2oos.csv",
+            OUTPUT_DIR / "reconciliation_r2oos.tex",
+            OUTPUT_DIR / "reconciliation_cer.csv",
+            OUTPUT_DIR / "reconciliation_scatter.png",
         ],
-        "targets": targets,
-        "file_dep": file_dep,
+        "file_dep": ["./src/reconciliation.py", *deps],
         "clean": True,
     }
 
-sphinx_targets = [
-    "./docs/index.html",
+
+# Every output the report, tests, notebook, and site read
+OUTPUT_FILES = [
+    OUTPUT_DIR / f
+    for f in [
+        "data_summary_returns.tex",
+        "data_summary_macro.csv",
+        "data_summary_macro.tex",
+        "data_coverage.png",
+        "validation_checks.csv",
+        "validation_checks.tex",
+        "validation_yield_reconciliation.png",
+        "table1_r2oos.tex",
+        "table2_r2oos.tex",
+        "table1_r2oos_lookahead.tex",
+        "table2_r2oos_lookahead.tex",
+        "table5_cer.csv",
+        "table5_cer_lookahead.csv",
+        "table6_sharpe.csv",
+        "table6_sharpe_lookahead.csv",
+        "figure_r1_sse.png",
+        "figure5_variable_importance.png",
+        "reconciliation_r2oos.csv",
+        "reconciliation_r2oos.tex",
+        "reconciliation_scatter.png",
+    ]
 ]
 
 
-def task_build_chartbook_site():
-    """Compile Sphinx Docs"""
-    notebook_scripts = [
-        Path(notebook_tasks[notebook]["path"])
-        for notebook in notebook_tasks.keys()
-    ]
-    file_dep = [
-        "./README.md",
-        "./chartbook.toml",
-        *notebook_scripts,
-    ]
-
+def task_charts():
+    """Interactive charts and their dataframes for the ChartBook site"""
     return {
-        "actions": [
-            "chartbook docs build -f",
-        ],  # Use docs as build destination
-        "targets": sphinx_targets,
-        "file_dep": file_dep,
-        "task_dep": [
-            "run_notebooks",
+        "actions": ["python ./src/charts.py"],
+        "targets": [
+            DATA_DIR / "yield_curve_comparison.parquet",
+            DATA_DIR / "r2oos_comparison.parquet",
+            OUTPUT_DIR / "excess_returns.html",
+            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
+            OUTPUT_DIR / "r2oos_vs_published.html",
         ],
+        "file_dep": [
+            "./src/charts.py",
+            DATA_DIR / "liu_wu_yields.parquet",
+            DATA_DIR / "fed_yield_curve.parquet",
+            *BBT_DATASET,
+            OUTPUT_DIR / "r2oos_vs_paper.csv",
+            OUTPUT_DIR / "r2oos_vs_paper_lookahead.csv",
+        ],
+        "clean": True,
+    }
+
+
+def task_report_numbers():
+    """Every number quoted in the text of the report, as LaTeX macros"""
+    return {
+        "actions": ["python ./src/report_numbers.py"],
+        "targets": [OUTPUT_DIR / "report_numbers.tex"],
+        "file_dep": ["./src/report_numbers.py", "./src/settings.py", *OUTPUT_FILES],
         "clean": True,
     }
 
 
 def task_run_pytest():
-    """Run pytest and save results to OUTPUT_DIR"""
-    src_py_files = list(Path("./src").glob("*.py"))
+    """Unit tests, and the replication tests against the published tables"""
     test_output = OUTPUT_DIR / "pytest_results.xml"
 
     def run_pytest():
         import subprocess
 
-        result = subprocess.run(
-            ["pytest", f"--junitxml={test_output}"],
-        )
+        result = subprocess.run(["pytest", f"--junitxml={test_output}"], check=False)
         if result.returncode != 0:
             # Remove the XML so doit won't consider the target up-to-date
             Path(test_output).unlink(missing_ok=True)
@@ -451,7 +376,84 @@ def task_run_pytest():
     return {
         "actions": [run_pytest],
         "targets": [test_output],
-        "file_dep": src_py_files,
+        "file_dep": [*Path("./src").glob("*.py"), *OUTPUT_FILES],
         "clean": True,
         "verbosity": 2,
+    }
+
+
+notebook_tasks = {
+    "01_data_and_results_tour.ipynb.py": {
+        "path": "./src/01_data_and_results_tour.ipynb.py",
+        "file_dep": [*BBT_DATASET, *OUTPUT_FILES],
+        "targets": [],
+    },
+}
+
+
+# fmt: off
+def task_run_notebooks():
+    """Execute the notebooks and export them to HTML in OUTPUT_DIR"""
+    for notebook in notebook_tasks:
+        pyfile_path = Path(notebook_tasks[notebook]["path"])
+        notebook_path = pyfile_path.with_suffix("")  # strips .py, leaves .ipynb
+        notebook_name = notebook_path.stem
+        yield {
+            "name": notebook,
+            "actions": [
+                jupytext_to_notebook(pyfile_path, notebook_path),
+                jupyter_execute_notebook(notebook_path),
+                jupyter_to_html(notebook_path),
+                mv(notebook_path, OUTPUT_DIR),
+            ],
+            "file_dep": [
+                pyfile_path,
+                *notebook_tasks[notebook]["file_dep"],
+            ],
+            "targets": [
+                OUTPUT_DIR / f"{notebook_name}.html",
+                OUTPUT_DIR / f"{notebook_name}.ipynb",
+                *notebook_tasks[notebook]["targets"],
+            ],
+            "clean": True,
+        }
+# fmt: on
+
+
+def task_compile_latex_docs():
+    """Compile the replication report (reports/bbt_report.tex) to PDF"""
+    return {
+        "actions": [
+            "latexmk -pdf -halt-on-error -cd ./reports/bbt_report.tex",
+            "latexmk -pdf -halt-on-error -c -cd ./reports/bbt_report.tex",
+        ],
+        "targets": ["./reports/bbt_report.pdf"],
+        "file_dep": [
+            "./reports/bbt_report.tex",
+            "./reports/bibliography.bib",
+            OUTPUT_DIR / "report_numbers.tex",
+            *OUTPUT_FILES,
+        ],
+        "clean": True,
+    }
+
+
+def task_build_chartbook_site():
+    """Build the ChartBook site into ./docs (published to GitHub Pages by CI)"""
+    notebook_scripts = [Path(nb["path"]) for nb in notebook_tasks.values()]
+    return {
+        "actions": ["chartbook docs build -f"],
+        "targets": ["./docs/index.html"],
+        "file_dep": [
+            "./README.md",
+            "./chartbook.toml",
+            *Path("./docs_src").rglob("*.md"),
+            *notebook_scripts,
+            *OUTPUT_FILES,
+            OUTPUT_DIR / "excess_returns.html",
+            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
+            OUTPUT_DIR / "r2oos_vs_published.html",
+        ],
+        "task_dep": ["run_notebooks"],
+        "clean": True,
     }

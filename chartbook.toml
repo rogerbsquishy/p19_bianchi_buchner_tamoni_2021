@@ -1,74 +1,138 @@
 [project]
 name = "p19_bianchi_buchner_tamoni_2021"
-description = "Bond Risk Premiums with Machine Learning"
+description = "Replication of Bianchi, Buchner, and Tamoni (2021), Bond Risk Premiums with Machine Learning, and its corrigendum"
+# TODO(team): list all four group members
 maintainer = "Samuel Garcia"
-contributors = ["Samuel Garcia"]
+contributors = ["Samuel Garcia", "Luke Harris", "ltemry"]
+repo_url = "https://github.com/rogerbsquishy/p19_bianchi_buchner_tamoni_2021"
 os_compatibility = ["Windows", "Linux", "macOS"]
 requires_chartbook = ">=0.4.0"
 
 [scripts]
 build = "doit"
+test = "pytest"
 
-[notebooks]
-
-
-[notebooks.01_example_notebook_interactive]
-name = "Example Notebook Interactive"
-description = "Example notebook for demonstrating how to construct a Chartbook notebook."
-path = "_output/01_example_notebook_interactive.ipynb"
+[notebooks.01_data_and_results_tour]
+name = "Tour of the data and results"
+description = "The cleaned bond return and predictor panel, the data validation, and the replicated out-of-sample R2 and economic value."
+path = "_output/01_data_and_results_tour.ipynb"
 
 
-[notebooks.02_example_with_dependencies]
-name = "Example Notebook with Dependencies"
-description = "Example notebook demonstrating dependencies on data pulls."
-path = "_output/02_example_with_dependencies.ipynb"
-
-
-
-[notebooks.03_public_repo_summary_charts]
-name = "Public Repo Summary Charts"
-description = "Summary charts using public repo data."
-path = "_output/03_public_repo_summary_charts.ipynb"
-
-
-
-[dataframes]
-
-
-[dataframes.repo_public]
-name = "Public Repo Data"
-description = "Public repo series and related economic and financial aggregates."
-sources = ["FRED", "Office of Financial Research"]
-providers = ["FRED", "Office of Financial Research"]
-provider_links = ["https://fred.stlouisfed.org/", "https://www.financialresearch.gov/short-term-funding-monitor/api/"]
-tags = ["Short Term Funding", "Repo"]
+[dataframes.bbt_excess_returns]
+name = "Treasury excess returns"
+description = "Annual (12-month) excess log returns on 2-, 3-, 4-, 5-, 7-, and 10-year zero-coupon Treasuries, indexed by the forecast origin, in percent. Built from the Liu-Wu (2021) zero-coupon curve."
+sources = ["Liu and Wu (2021) zero-coupon yields"]
+providers = ["Jing Cynthia Wu"]
+provider_links = ["https://sites.google.com/view/jingcynthiawu/yield-data"]
+tags = ["Treasuries", "Bond returns"]
 access_types = ["Public"]
-license = "No"
+license = "See provider"
 contact_required = "No"
 restrictions = "No"
-pull_method = "Web API via Python"
-path = "./_data/repo_public.parquet"
-excel_path = "./_data/repo_public.xlsx"
+pull_method = "Web download via Python (src/pull_liu_wu.py)"
+path = "./_data/bbt_excess_returns.parquet"
 date_col = "date"
-docs_path = "./docs_src/dataframes/repo_public.md"
+docs_path = "./docs_src/dataframes/bbt_excess_returns.md"
+
+[dataframes.bbt_forward_rates]
+name = "One-year forward rates"
+description = "One-year forward rates f1 to f10 (percent) from the Liu-Wu (2021) zero-coupon curve, the predictors of Table 1."
+sources = ["Liu and Wu (2021) zero-coupon yields"]
+providers = ["Jing Cynthia Wu"]
+provider_links = ["https://sites.google.com/view/jingcynthiawu/yield-data"]
+tags = ["Treasuries", "Yield curve"]
+access_types = ["Public"]
+license = "See provider"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Web download via Python (src/pull_liu_wu.py)"
+path = "./_data/bbt_forward_rates.parquet"
+date_col = "date"
+docs_path = "./docs_src/dataframes/bbt_forward_rates.md"
+
+[dataframes.bbt_macro]
+name = "Transformed macro panel"
+description = "FRED-MD macro series after the McCracken-Ng stationarity transformations and the balanced-panel filter, the macro predictors of Table 2."
+sources = ["FRED-MD", "FRED"]
+providers = ["Federal Reserve Bank of St. Louis"]
+provider_links = ["https://www.stlouisfed.org/research/economists/mccracken/fred-databases"]
+tags = ["Macro", "FRED-MD"]
+access_types = ["Public"]
+license = "See provider"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Web API via Python (src/pull_fred_md.py)"
+path = "./_data/bbt_macro.parquet"
+date_col = "date"
+docs_path = "./docs_src/dataframes/bbt_macro.md"
+
+[dataframes.yield_curve_comparison]
+name = "Liu-Wu and GSW yields compared"
+description = "Month-end Liu-Wu and GSW zero-coupon yields at 1 to 10 years and their gap in basis points: the data validation's reconciliation against an independent source."
+sources = ["Liu and Wu (2021) zero-coupon yields", "Gurkaynak, Sack, and Wright (2007) yield curve"]
+providers = ["Jing Cynthia Wu", "Federal Reserve Board"]
+provider_links = ["https://sites.google.com/view/jingcynthiawu/yield-data", "https://www.federalreserve.gov/data/nominal-yield-curve.htm"]
+tags = ["Treasuries", "Data validation"]
+access_types = ["Public", "Public"]
+license = "See providers"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Web download via Python (src/charts.py)"
+path = "./_data/yield_curve_comparison.parquet"
+date_col = "date"
+docs_path = "./docs_src/dataframes/yield_curve_comparison.md"
+
+[dataframes.r2oos_comparison]
+name = "Out-of-sample R2: ours vs. published"
+description = "Our out-of-sample R2 for every row and maturity of Tables 1/R1 and 2/R2 next to the published value, for the corrigendum and the original timing."
+sources = ["This project", "Bianchi, Buchner, and Tamoni (2021) and corrigendum"]
+providers = ["This project"]
+provider_links = ["https://github.com/rogerbsquishy/p19_bianchi_buchner_tamoni_2021"]
+tags = ["Replication", "Out-of-sample R2"]
+access_types = ["Public"]
+license = "See repository"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Computed by the pipeline (src/evaluate_oos.py, src/charts.py)"
+path = "./_data/r2oos_comparison.parquet"
+docs_path = "./docs_src/dataframes/r2oos_comparison.md"
 
 
-[charts]
-
-
-[charts.repo_rates]
-name = "Repo Rates"
-description = "SOFR, the Effective Funds Rate, and the Fed's Target Range"
-dataframe = "repo_public"
-tags = ["Short Term Funding", "Repo"]
-start_date = "2/29/2012"
-frequency = "Daily"
-observation_period = "Weekday"
-release_lag = "One day"
-release_timing = "Weekday"
-seasonal_adjustment = "None"
+[charts.excess_returns]
+name = "Treasury excess returns"
+description = "12-month excess log returns on 2-, 5-, and 10-year zero-coupon bonds."
+dataframe = "bbt_excess_returns"
+tags = ["Treasuries", "Bond returns"]
+frequency = "Monthly"
+observation_period = "Month-end"
+release_lag = "One month (Liu-Wu updates)"
+release_timing = "When the pipeline is rerun"
 units = "Percent"
-path = "./_output/repo_rates.html"
-excel_path = "./src/repo_rates.xlsx"
-docs_path = "./docs_src/charts/repo_rates.md"
+path = "./_output/excess_returns.html"
+docs_path = "./docs_src/charts/excess_returns.md"
 
+[charts.yield_gap_liu_wu_gsw]
+name = "Liu-Wu minus GSW yields"
+description = "Gap between the Liu-Wu and GSW zero-coupon yields at 1, 2, 5, and 10 years (data validation)."
+dataframe = "yield_curve_comparison"
+tags = ["Treasuries", "Data validation"]
+frequency = "Monthly"
+observation_period = "Month-end"
+release_lag = "One month (Liu-Wu updates)"
+release_timing = "When the pipeline is rerun"
+units = "Basis points"
+path = "./_output/yield_gap_liu_wu_gsw.html"
+docs_path = "./docs_src/charts/yield_gap_liu_wu_gsw.md"
+
+[charts.r2oos_vs_published]
+name = "Out-of-sample R2: ours vs. published"
+description = "Our out-of-sample R2 against the published value for every row and maturity, one panel per timing."
+dataframe = "r2oos_comparison"
+tags = ["Replication", "Out-of-sample R2"]
+frequency = "Not a time series"
+observation_period = "Forecast origins 1989:01-2017:12"
+release_lag = "None"
+release_timing = "When the pipeline is rerun"
+units = "Percent"
+path = "./_output/r2oos_vs_published.html"
+docs_path = "./docs_src/charts/r2oos_vs_published.md"

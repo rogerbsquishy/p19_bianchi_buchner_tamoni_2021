@@ -21,11 +21,24 @@ rows ``0, ..., t - 1``, whose last 11 targets are not yet observed at ``t``.
 Usage
 -----
     python src/forecast_oos.py                       # all models
-    python src/forecast_oos.py --models ElasticNet_macro_fwd NN3LayerExog
+    python src/forecast_oos.py --models ElasticNet_macro_fwd NN3L_macro_direct
     python src/forecast_oos.py --BBT_NN_NMC=8 --BBT_NN_NAVG=4  # quicker NNs
 
+Cached forecasts
+----------------
+Unless ``BBT_RETRAIN=True``, a model whose forecasts are in the committed
+cache (``data_manual/forecasts/``, see ``forecast_cache.py``) is restored from
+there instead of being estimated, provided the cache was made with the same
+sample settings. Retrain everything with
+
+    python src/forecast_oos.py --BBT_RETRAIN=True
+
 Forecasts are saved to ``DATA_DIR/oos_forecasts/<model>.parquet``
-(``oos_forecasts_lookahead`` when ``BBT_NO_LOOKAHEAD=False``).
+(``oos_forecasts_lookahead`` when ``BBT_NO_LOOKAHEAD=False``). Neural networks
+also write ``<model>_members.npz`` with every member's forecasts and
+validation losses, the per-origin validation loss of the averaged ensemble
+(used for the inverse-validation-loss combination), and, for the Figure 5
+network, the input gradients.
 """
 
 import argparse
@@ -41,13 +54,12 @@ from build_bbt_dataset import HORIZON, load_dataset
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
-OOS_START = config("BBT_OOS_START", default="1989-01")
-HYPER_FREQ = config("BBT_HYPER_FREQ", default=48, cast=int)
-NN_NMC = config("BBT_NN_NMC", default=100, cast=int)
-NN_NAVG = config("BBT_NN_NAVG", default=10, cast=int)
+OOS_START = config("BBT_OOS_START")
+HYPER_FREQ = config("BBT_HYPER_FREQ", cast=int)
+NN_NMC = config("BBT_NN_NMC", cast=int)
+NN_NAVG = config("BBT_NN_NAVG", cast=int)
 NO_LOOKAHEAD = config(
     "BBT_NO_LOOKAHEAD",
-    default=True,
     cast=lambda v: str(v).lower() in ("1", "true", "yes"),
 )
 N_JOBS = config("BBT_N_JOBS", default=-1, cast=int)
@@ -55,7 +67,11 @@ N_JOBS = config("BBT_N_JOBS", default=-1, cast=int)
 RUN_SUFFIX = "" if NO_LOOKAHEAD else "_lookahead"
 FORECAST_DIR = DATA_DIR / f"oos_forecasts{RUN_SUFFIX}"
 
-NN_MODEL_NAMES = ["NN1Layer_fwd", "NN3LayerExog", "NN1LayerEnsemExog"]
+
+def nn_model_names():
+    from bbt_nn import NN_SPECS
+
+    return list(NN_SPECS)
 
 
 def forecast_schedule(
@@ -132,12 +148,15 @@ def run_nn_model(
     n_avg=NN_NAVG,
     n_jobs=N_JOBS,
 ):
-    """Ensemble forecasts for a neural network, parallelized over seeds."""
-    from bbt_nn import aggregate_members, run_seed_path
+    """Ensemble forecasts for a neural network, parallelized over seeds.
+
+    Returns the averaged forecasts and a dict of extra arrays to save.
+    """
+    from bbt_nn import aggregate_members, run_seed_path, selected_members
 
     group_order = np.argsort(groups, kind="stable")
     group_sizes = np.unique(groups[group_order], return_counts=True)[1].tolist()
-    out = Parallel(n_jobs=n_jobs, verbose=5)(
+    out = Parallel(n_jobs=n_jobs, verbose=0)(
         delayed(run_seed_path)(
             name,
             seed,
@@ -152,13 +171,24 @@ def run_nn_model(
         )
         for seed in range(n_mc)
     )
+    n_avg = min(n_avg, n_mc)
     member_preds = np.stack([o[0] for o in out])  # (n_mc, n_origins, M)
     member_val = np.stack([o[1] for o in out])  # (n_mc, n_origins)
-    return (
-        aggregate_members(member_preds, member_val, min(n_avg, n_mc)),
-        member_preds,
-        member_val,
-    )
+    picked = selected_members(member_val, n_avg)  # (n_avg, n_origins)
+    extra = {
+        "member_preds": member_preds,
+        "member_val_loss": member_val,
+        "agg_val_loss": np.take_along_axis(member_val, picked, axis=0).mean(axis=0),
+        "origins": origins,
+        "n_mc": np.array(n_mc),
+        "n_avg": np.array(n_avg),
+    }
+    if out[0][2] is not None:
+        member_grads = np.stack([o[2] for o in out])  # (n_mc, n_origins, K, M)
+        extra["grads"] = np.take_along_axis(
+            member_grads, picked[:, :, None, None], axis=0
+        ).mean(axis=0)  # (n_origins, K, M)
+    return aggregate_members(member_preds, member_val, n_avg), extra
 
 
 def save_forecasts(
@@ -192,30 +222,34 @@ def main(model_names=None):
     )
 
     sk = sklearn_models()
-    all_names = list(sk) + NN_MODEL_NAMES
+    all_names = list(sk) + nn_model_names()
     model_names = model_names or all_names
     unknown = set(model_names) - set(all_names)
     if unknown:
         raise ValueError(f"Unknown models {sorted(unknown)}. Choose from {all_names}")
 
+    from forecast_cache import restore
+
     for name in model_names:
         start = time.time()
+        if restore(name, FORECAST_DIR):
+            print(
+                f"{name}: restored from the forecast cache "
+                "(BBT_RETRAIN=True to re-estimate)",
+                flush=True,
+            )
+            continue
         if name in sk:
             preds = run_sklearn_model(sk[name], Xm, Xf, Y, origins, train_ends, refit)
             save_forecasts(name, preds, dates, origins, columns)
         else:
-            preds, mp, mv = run_nn_model(
+            preds, extra = run_nn_model(
                 name, Xm, Xf, Y, groups, origins, train_ends, refit
             )
-            save_forecasts(
-                name,
-                preds,
-                dates,
-                origins,
-                columns,
-                extra={"member_preds": mp, "member_val_loss": mv, "origins": origins},
-            )
-        print(f"{name}: done in {time.time() - start:.0f}s")
+            if "grads" in extra:
+                extra["series"] = np.array(data["macro"].columns, dtype=str)
+            save_forecasts(name, preds, dates, origins, columns, extra=extra)
+        print(f"{name}: done in {time.time() - start:.0f}s", flush=True)
 
 
 if __name__ == "__main__":

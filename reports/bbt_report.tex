@@ -1,0 +1,250 @@
+% Replication report for Bianchi, Buchner, and Tamoni (2021).
+% Built by `doit compile_latex_docs`. Every table, figure, and number below is
+% produced by the pipeline: tables and figures from _output/, and numbers in
+% the text from the macros in _output/report_numbers.tex (src/report_numbers.py).
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{caption}
+\usepackage{float}
+\usepackage[authoryear,round]{natbib}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+
+\newcommand{\outdir}{../_output}
+\input{\outdir/report_numbers.tex}
+
+\title{Bond Risk Premiums with Machine Learning:\\A Replication of \citet{bianchi2021bond}}
+\author{FINM 32800 Final Project, Group p19}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We rebuild the dataset of \citet{bianchi2021bond} from its original sources and
+reproduce the out-of-sample forecasts of Treasury excess returns by penalized
+regressions, trees, and neural networks. The paper's corrigendum
+\citep{bianchi2021corrigendum} changed one thing, the training window, and our
+pipeline runs both versions. Under the corrigendum's timing, our linear and
+tree models match Tables R1 and R2 within a median \MedianGapLinCorr{}
+percentage points (pp) of out-of-sample $R^2$, while our networks fall short by
+a median \MedianGapNNCorr{} pp. Under the original timing, both families match
+the original Tables 1 and 2 within a median \MedianGapLinOrig{} and
+\MedianGapNNOrig{} pp. Switching only the training window therefore moves our
+results from the original tables to the corrected ones, which is the
+reconciliation the corrigendum describes.
+\end{abstract}
+
+\section{Data}
+
+Forecast origins run monthly from \SampleStart{} to \SampleEnd{}; the target is
+the 12-month excess log return on 2-, 3-, 4-, 5-, 7-, and 10-year zero-coupon
+bonds, so returns are realized through one year after the last origin.
+Out-of-sample forecasts start at the \OOSStart{} origin. Forward rates and
+excess returns come from the \citet{liu2021reconstructing} zero-coupon curve,
+as in the paper. The macro predictors are the FRED-MD panel of
+\citet{mccracken2016fred}. Because the St.\ Louis Fed blocks scripted
+downloads of the historical vintage, our panel is rebuilt series by series
+from FRED; it has \NMacroOurs{} series in \NMacroGroupsOurs{} groups against
+the paper's \NMacroPaper{} grouped series in eight groups.
+
+\begin{table}[H]
+\centering\small
+\caption{Summary statistics of forward rates and excess returns (percent),
+\SampleStart--\SampleEnd. Excess returns built from the Liu--Wu curve are
+almost identical to those from the GSW curve (correlation of at least
+\MinXrCorrGSW{} at every maturity).}
+\resizebox{\textwidth}{!}{\input{\outdir/data_summary_returns.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Macro series per McCracken--Ng group. Our rebuilt panel has
+\NMacroOurs{} series against the paper's \NMacroPaper{}: the stock-market
+group and most orders and inventories series are missing, which matters for
+the group-ensemble networks and the variable-importance results.}
+\input{\outdir/data_summary_macro.tex}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/data_coverage.png}
+\caption{Monthly availability of each macro series and of the yield curve.
+The yield curve and most macro series are observed over the whole sample,
+but most consumption, orders, and inventories series start only in the early
+1990s, so the balanced-panel filter drops them.}
+\end{figure}
+
+\section{Data validation}
+
+Before any model is estimated, the pipeline checks the data against an
+independent source, against identities, and for plausibility and coverage
+(\texttt{src/validate\_data.py}). Tolerances were fixed before looking at the
+results. A failed \emph{stop} check halts the pipeline; a \emph{flag} only
+warns. All \NValidationStopPassed{} of \NValidationStop{} stop checks pass, and
+there are \NValidationFlags{} flags, both about the size of the macro panel.
+
+\begin{table}[H]
+\centering\small
+\caption{Data validation results. The Liu--Wu curve agrees with the
+independently fitted GSW curve to within \MaxYieldGapBp{} basis points on
+average at every maturity from 1 to 10 years, and our stored forward rates and
+excess returns satisfy their defining identities exactly.}
+\resizebox{\textwidth}{!}{\input{\outdir/validation_checks.tex}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/validation_yield_reconciliation.png}
+\caption{Left: Liu--Wu minus GSW yields. The curves differ most before the
+mid-1980s and at the 10-year maturity, and by only a few basis points since
+2010. Right: excess returns
+from the two curves lie on the 45-degree line.}
+\end{figure}
+
+\section{Out-of-sample $R^2$}
+
+$R^2_{OOS}$ compares each model's squared forecast errors with those of the
+historical mean. Stars mark the one-sided \citet{clark2007approximately}
+test and are shown only when $R^2_{OOS}>0$. A row \emph{matches} the paper if
+its mean absolute gap to the published row over the six maturities is at most
+\ReplicationTolerance{} pp; the unit tests in
+\texttt{src/test\_replication\_vs\_paper.py} enforce this and list the rows
+that do not yet match.
+
+\begin{table}[H]
+\centering\small
+\caption{Out-of-sample $R^2$ (\%) from forward rates only, corrigendum timing
+(compare Table R1). PCA, PLS, and penalized regressions are close to the
+published values; the networks fall below them (Table~\ref{tab:rec}).}
+\resizebox{\textwidth}{!}{\input{\outdir/table1_r2oos.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Out-of-sample $R^2$ (\%) from forward rates and macro variables,
+corrigendum timing (compare Table R2). The tree ensembles and the lasso and
+elastic net on forward rates are close to R2, but the hybrid and
+group-ensemble networks fall well short of R2's double-digit $R^2_{OOS}$.}
+\resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Out-of-sample $R^2$ (\%) from forward rates only, original
+(look-ahead) timing (compare the original Table 1). With the original
+training window, every network has a positive EW $R^2_{OOS}$, as in the paper,
+while the random forest and extreme trees fall short of it.}
+\resizebox{\textwidth}{!}{\input{\outdir/table1_r2oos_lookahead.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Out-of-sample $R^2$ (\%) from forward rates and macro variables,
+original (look-ahead) timing (compare the original Table 2). Our 32-16-8
+hybrid network reaches an EW $R^2_{OOS}$ of \HybridEWOursOrig\% against the
+published \HybridEWPaperOrig\%.}
+\resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_lookahead.tex}}
+\end{table}
+
+\section{Reconciliation with the corrigendum}
+
+The corrigendum's correction is that the training window at origin $t$ must
+end 12 months earlier, because the last 11 annual returns in the original
+window are not yet realized at $t$. Our pipeline runs both windows on the same
+data and code.
+
+\begin{table}[H]
+\centering\small
+\caption{Each row against both papers: EW $R^2_{OOS}$ and the mean absolute
+gap (MAG) over maturities. \NRowsWithinTolCorr{} of \NRowsCorr{} rows match
+the corrigendum within \ReplicationTolerance{} pp under its timing, and
+\NRowsWithinTolOrig{} of \NRowsOrig{} match the original paper under the
+original timing; the misses are concentrated in the networks under the
+corrigendum timing and in ridge regressions with macro data.}
+\label{tab:rec}
+% Scale to fit both the text width and most of the page height
+\adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/reconciliation_r2oos.tex}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/reconciliation_scatter.png}
+\caption{Our $R^2_{OOS}$ against the published value, every row and maturity,
+one panel per timing. Most points lie near the 45-degree line; the outliers
+are ridge and PLS with macro data under the original timing and yields-only
+gradient boosting under the corrigendum timing.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/figure_r1_sse.png}
+\caption{Cumulative difference in squared errors between the historical mean
+and the networks, 10-year bond, corrigendum timing (compare Figure R1). Both
+networks end the sample ahead of the historical mean, but their gains come
+in a few episodes rather than steadily.}
+\end{figure}
+
+\section{Economic value}
+
+A mean-variance investor with risk aversion $\gamma=5$ allocates between the
+bond and the one-year rate using each model's forecast, with the
+\citet{thornton2012out} covariance estimate and weights winsorized to
+$[-1,2]$. The certainty-equivalent return (CER) is measured against an
+investor who uses the historical mean.
+
+\begin{table}[H]
+\centering\small
+\caption{Annualized CER gains (\%), original timing (compare Table 5, Panel
+A). Our group-ensemble network gives a 10-year CER gain of
+\EnsemCERTenOursOrig\% against the published \EnsemCERTenPaperOrig\%; under
+the corrigendum timing the same network gives \EnsemCERTenOursCorr\%.}
+\resizebox{\textwidth}{!}{\input{\outdir/table5_cer_lookahead.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Annualized CER gains (\%), corrigendum timing. Gains from macro
+information are smaller than under the original timing, and the multivariate
+(``All'') allocations are well below the published values.}
+\resizebox{\textwidth}{!}{\input{\outdir/table5_cer.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Annualized Sharpe ratios in NBER expansions and recessions,
+corrigendum timing (compare Table 6). Sharpe ratios are higher in recessions
+in \NSharpeRecHigherCorr{} of \NSharpeCellsCorr{} cases: the forecasts pay off
+when a bond investor most wants them.}
+\input{\outdir/table6_sharpe.tex}
+\end{table}
+
+\section{Which macro variables matter}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/figure5_variable_importance.png}
+\caption{Variable importance (absolute input gradients) of the 1-layer
+group-ensemble network, corrigendum timing (compare Figure 5). The most
+important group is \TopGroupTwo{} for the 2-year bond and \TopGroupTen{} for
+the 10-year bond, whereas the paper finds prices and money and credit most
+important; the stock-market group is absent from our panel.}
+\end{figure}
+
+\section{Update and extension}
+
+The update extends the sample through the latest Liu--Wu data, which now
+include the 2022 bond drawdown, and the extension is the one recorded in the
+README's Extension section. Both are run by changing
+\texttt{BBT\_SAMPLE\_END} in \texttt{src/settings.py}; their tables will be
+added here by the pipeline.
+
+\bibliographystyle{jpe}
+\bibliography{bibliography}
+
+\end{document}
