@@ -231,11 +231,73 @@ built `_data/` folder.
 
 ## Extension
 
-<!-- TODO(team): record here the extension agreed at the consultation, as the
-rubric requires. It is graded against this section. Extending the sample
-(the update above) does not count as the extension on its own. -->
+**Question.** The networks in Bianchi et al. earn much of their edge in a few
+episodes, and their forecasts pay off most in recessions (Table 6). Is that
+about recessions, or about stress in credit markets, which also happens
+outside recessions? The extension builds a real-time credit-stress flag and
+tests whether bond return predictability depends on it. Both tests were
+pre-registered in [`docs_src/CRISIS_PREREG.md`](docs_src/CRISIS_PREREG.md)
+and committed before either was run. The write-up is the "Extension"
+section of the report.
 
-_To be filled in with the extension agreed at the consultation._
+**The flag (#13).** Month t is flagged when the 3-month change in the
+Baa–10-year Treasury spread (FRED `BAA10YM`) is above the 90th percentile of
+all 3-month changes up to t. The threshold is expanding, so no flag uses data
+after its month, and the forecast made at t uses the flag at t.
+- It is on in 11% of months from 1971 to 2025. It catches 11 of 12 stress
+  episodes listed before any rule was run, including five outside
+  recessions (1987, 1998, 2002, 2011, 2022). Only 42% of flagged months
+  are in NBER recessions.
+- The rule was chosen from 14 candidates, which we disclose. Every Test 2
+  result is reported next to a 3×3 grid of nearby rules.
+- Robustness versions: a Baa–Aaa flag (no Treasury leg), VIX above 30 (from
+  1990), and a safe-haven score (from 1993).
+
+**Test 2 (#15): does the flag add to the linear benchmark?** We add the flag
+to the forward-rate regression, `rx(t+12) = α + β'F(t) + γ·Stress(t) + ε`,
+with F the principal components of the ten forward rates (10 main, 3
+robustness). It is estimated recursively with the corrigendum's 12-month
+training gap and tested against the same regression without the flag
+(one-sided Clark–West, Newey–West with 12 lags).
+
+| Comparison (1989–2017, EW portfolio) | ΔR²OOS vs. no flag | γ (pp) | Clark–West p |
+|---|---|---|---|
+| PCA(10) + flag | −1.16 | −0.51 | 0.82 |
+| PCA(3) + flag | −0.25 | −0.45 | 0.56 |
+| PCA(10) + NBER + flag vs. PCA(10) + NBER | −0.05 | −1.25 | 0.36 |
+| PCA(3) + NBER + flag vs. PCA(3) + NBER | +0.42 | −1.39 | 0.14 |
+| PCA(10) + Baa–Aaa flag | −3.81 | −1.44 | 0.85 |
+| Sensitivity grid (9 rules), PCA(10) | −8.0 to −0.7 | −3.55 to +0.31 | 0.76 to 0.98 |
+
+**Result: null.** None of the 15 pre-registered comparisons is significant
+(smallest p = 0.14). The flag's coefficient is mostly negative: after a
+stress month, the model expects slightly lower bond excess returns once
+forward rates are accounted for. The effect is too small to improve
+forecasts. Two reasons it may be null:
+- the Treasury yield in the spread overlaps with the forward rates (but the
+  Baa–Aaa flag, without it, is also null);
+- the 32 flagged out-of-sample months fall in only 12 separate runs.
+
+**Test 1 (#14): do the networks' gains hold during stress? Pending.** This
+test splits the existing forecasts of the Table R2 equal-weight network
+combination and PCA(10) by the flag and computes R²OOS in stress and normal
+months. It also drops one stress run at a time, and repeats the split with
+VIX > 30 and the safe-haven regime. The pre-registration says to run it only
+after the networks' replication gap under the corrected timing is closed or
+explained (#7): our combination has an EW R²OOS of 6.9% against the
+published 20.3%. The code and tests are in `src/calc_crisis_regimes.py`.
+
+**Run it.** `doit crisis_measure stress_forecasts stress_regression` (also
+part of a plain `doit`). Outputs in `_output/`:
+- `crisis_*.csv/.tex` and `crisis_measure.png`: the flag, its validation, the
+  rule comparison and the grid;
+- `stress_regression_*.csv/.tex` and `stress_regression.png`: Test 2.
+
+**Limitations.** Results cover the paper's sample (1989–2017). The
+pre-registration plans the longer sample through 2024, which adds the 2020
+and 2022 episodes. Test 2 will be rerun once the sample is extended (#12);
+the report's numbers update with it. With about a dozen stress runs, the
+results are robustness evidence, not proof.
 
 ## Replication status
 

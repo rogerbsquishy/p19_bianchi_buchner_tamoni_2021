@@ -4,9 +4,11 @@
 % the text from the macros in _output/report_numbers.tex (src/report_numbers.py).
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc} % so > and < in table labels print as themselves
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{threeparttable}
 \usepackage{graphicx}
 \usepackage{adjustbox}
 \usepackage{caption}
@@ -236,13 +238,165 @@ the 10-year bond, whereas the paper finds prices and money and credit most
 important; the stock-market group is absent from our panel.}
 \end{figure}
 
-\section{Update and extension}
+\section{Update}
 
 The update extends the sample through the latest Liu--Wu data, which now
-include the 2022 bond drawdown, and the extension is the one recorded in the
-README's Extension section. Both are run by changing
-\texttt{BBT\_SAMPLE\_END} in \texttt{src/settings.py}; their tables will be
+include the 2022 bond drawdown. It is run by changing
+\texttt{BBT\_SAMPLE\_END} in \texttt{src/settings.py}; its tables will be
 added here by the pipeline.
+
+\section{Extension: credit stress and bond return predictability}
+
+The networks in \citet{bianchi2021bond} earn much of their edge in a few
+episodes (Figure R1 above), and Table~6 shows that their forecasts pay off
+most in recessions. Our extension asks whether that pattern is about
+recessions or about stress in credit markets, which can occur outside
+recessions. It has two parts: a credit-stress flag built only from data
+available in real time, and two tests of whether forecast performance
+depends on it. Both tests were written down in a pre-registration
+(\texttt{docs\_src/CRISIS\_PREREG.md}) and committed before either was run.
+
+\subsection{A real-time credit-stress flag}
+
+The flag uses the spread between Moody's Baa corporate yield and the 10-year
+Treasury yield (FRED \texttt{BAA10YM}). Month $t$ is flagged when the
+3-month change in the spread is above the 90th percentile of all 3-month
+changes up to and including $t$, once 120 changes exist. The threshold is
+expanding, so the flag at $t$ uses no data after $t$, and the forecast made at
+origin $t$ uses the flag at $t$. A unit test checks that changing data after
+$t$ never changes the flag at $t$. From 1971 to 2025 the flag is on in
+\CrisisFlagSharePct\% of months.
+
+We chose this rule after comparing \CrisisNRules{} candidate rules against a
+list of stress episodes written down before any rule was run, and we disclose
+that choice. To limit what it can do, every Test 2 result is reported next to
+a grid of nine nearby rules (1-, 3- and 6-month changes $\times$ 85th, 90th
+and 95th percentiles).
+
+The checks below use no forecast results. The flag is on during
+\CrisisNEpisodesOn{} of the \CrisisNEpisodes{} listed episodes; the one it
+misses is the \CrisisEpisodesOff{} (Table~\ref{tab:crisis-episodes}).
+\CrisisNEpisodesOnNotRec{} of the episodes it catches were not recessions, including the 1987 crash,
+LTCM in 1998, and the 2022 rate shock, so the flag is not a relabelled
+recession dummy: only \CrisisFlagsInRecPct\% of flagged months fall in NBER
+recessions. Because the rule uses a 3-month change, it turns on after stress
+has begun, so ``on'' means ``on while stress was underway'', not a
+prediction. As a sanity check on an independent series, the VIX averages
+\CrisisVIXFlagged{} in flagged months and \CrisisVIXOther{} in other months
+(1990 onward).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/crisis_measure.png}
+\caption{The credit-stress flag. Top: the Baa--Treasury spread, flagged
+months (red) and NBER recessions (grey). Middle: the 3-month change in the
+spread against its expanding 90th percentile. Bottom: the VIX and the
+safe-haven score used in the robustness splits of Test 1.}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Stress episodes listed before any rule was run, and whether the
+flag was on during each.}
+\label{tab:crisis-episodes}
+\resizebox{\textwidth}{!}{\input{\outdir/crisis_episodes.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Validation of the flag. No forecast results are used.}
+\input{\outdir/crisis_validation.tex}
+\end{table}
+
+\subsection{Test 2: does the flag add to the linear benchmark?}
+
+Test 2 adds the flag to the linear forward-rate benchmark,
+\begin{equation*}
+rx_{t+12} = \alpha + \beta' F_t + \gamma \cdot \mathit{Stress}_t + \varepsilon_{t+12},
+\end{equation*}
+where $F_t$ are the principal components of the ten forward rates: all ten
+(the \citet{cochrane2005bond} regression) in the main specification, and
+three as a robustness check. Each model is estimated recursively with the
+corrigendum's 12-month training gap, and is compared with the same
+regression without the flag ($\gamma=0$), using the one-sided
+\citet{clark2007approximately} test with Newey--West standard errors
+(12 lags). A second comparison adds an NBER recession dummy to both models,
+to ask whether the flag helps beyond recessions; since NBER dates are
+announced months later, this comparison favours the recession dummy.
+
+The flag does not improve the benchmark. Over the \StressNMonths{}
+out-of-sample months, adding it to PCA(10) changes $R^2_{OOS}$ by
+$\StressRtwoVsNullMain$ pp relative to PCA(10) alone (Clark--West
+$p=\StressCWpMain$), and adding it to PCA(3) by $\StressRtwoVsNullMainThree$
+pp ($p=\StressCWpMainThree$). None of the \StressNComparisons{}
+pre-registered comparisons is significant; the smallest $p$-value is
+\StressMinCWp{} (Figure~\ref{fig:stress} and Table~\ref{tab:stress-coef}).
+We report this as a null result.
+
+The size of the effect points the same way. The flag's average coefficient
+in the main model is $\gamma=\StressGammaMain$ pp of annual excess return,
+and it is negative in \StressNGridNegative{} of the \StressNGrid{} grid
+cells, ranging from $\StressGammaGridMin$ to $\StressGammaGridMax$ pp. A
+negative $\gamma$ means the model expects lower bond excess returns in the
+year after a stress month, once the forward rates are accounted for. It is
+small, and it does not carry over into better forecasts.
+
+Two features of the setting may explain the null. First, the Baa--Treasury
+spread contains the 10-year Treasury yield, whose information the forward
+rates already carry. But the Baa--Aaa flag, which has no Treasury leg, is
+also null ($p=\StressCWpBaaAaa$), so this is not the main reason. Second,
+the \CrisisNFlaggedOOS{} flagged out-of-sample months fall in only
+\CrisisNRunsOOS{} separate runs, so each comparison rests on few independent
+episodes. Finally, the benchmark itself is weak under the corrected timing:
+PCA(10) alone has an $R^2_{OOS}$ of $\StressNullRtwoHMMain$\% against the
+historical mean, close to the corrigendum's Table R1.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/stress_regression.png}
+\caption{Test 2. A: change in $R^2_{OOS}$ from adding the flag, against
+the same model without it, equal-weighted portfolio, with Clark--West
+$p$-values. B: the same for each rule in the sensitivity grid, PCA(10).}
+\label{fig:stress}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Test 2: the flag's average coefficient $\gamma$ and the
+Clark--West $p$-value of each pre-registered comparison, equal-weighted
+portfolio.}
+\label{tab:stress-coef}
+\resizebox{\textwidth}{!}{\input{\outdir/stress_regression_coefficients.tex}}
+\end{table}
+
+\subsection{Test 1: forecast performance in stress and normal months}
+
+Test 1 asks whether the networks' edge over the linear benchmark holds
+during credit stress. It splits the existing out-of-sample forecasts of the
+equal-weight network combination of Table R2 and of PCA(10) by the flag at
+each forecast origin and computes $R^2_{OOS}$ separately in stress and normal
+months, on identical dates for both models. Nothing is retrained. Each number
+is reported with its month count and number of stress runs, together with a
+check that drops one stress run at a time, and two robustness splits from
+the 1990s: VIX above 30, and the safe-haven regime (a negative 36-month
+correlation between changes in the VIX and in the 10-year yield).
+
+\textbf{Results pending.} The pre-registration requires the networks'
+replication gap under the corrected timing to be closed or explained first:
+our equal-weight network combination has an EW $R^2_{OOS}$ of
+\NNCombEWOursCorr\% against the published \NNCombEWPaperCorr\%
+(Table~\ref{tab:rec}), so splitting our networks would say little about the
+paper's. The code and its tests are in place
+(\texttt{src/calc\_crisis\_regimes.py}), and the results will be added here.
+
+\subsection{Limitations}
+
+Both tests currently cover the paper's sample, \OOSStart{} to
+\SampleEnd{}. The pre-registration plans the longer sample through 2024,
+which adds the 2020 and 2022 episodes; Test 2 will be rerun on it once the
+sample is extended, and every number in this section will update with it.
+With about a dozen stress runs, the results are robustness evidence, not
+proof that predictability depends on credit stress.
 
 \bibliographystyle{jpe}
 \bibliography{bibliography}

@@ -703,22 +703,28 @@ def plot_crisis_measure(dataset, path):
     plt.close(fig)
 
 
-def save_table(table, name, float_format="%.2f"):
+def save_table(table, name, float_format="%.2f", column_format=None):
     """
     Save a table as CSV and LaTeX in ``OUTPUT_DIR``, with its note (if any) under the LaTeX table.
+
+    The LaTeX is a ``threeparttable``, so the note wraps at the table's width and
+    the report can scale table and note together. Labels are escaped for LaTeX.
 
     Args:
         table (pd.DataFrame or pd.Series): Table to save.
         name (str): File name without extension; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
+        column_format (str or None): LaTeX column spec, e.g. to wrap a long text column.
 
     Returns:
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
-    latex = table.to_latex(float_format=float_format, na_rep="")
+    latex = table.to_latex(float_format=float_format, na_rep="", escape=True, column_format=column_format)
     if name in TABLE_NOTES:
-        latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
+        latex = ("\\begin{threeparttable}\n" + latex
+                 + f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {TABLE_NOTES[name]}\n"
+                 + "\\end{tablenotes}\n\\end{threeparttable}\n")
     (OUTPUT_DIR / f"{name}.tex").write_text(latex)
 
 
@@ -742,11 +748,11 @@ def main():
 
     # 1. Does the flag turn on during the listed episodes?
     episode_table = summarize_episodes(dataset["credit_stress_flag"], dataset["nber_recession"])
-    save_table(episode_table, "crisis_episodes")
+    save_table(episode_table, "crisis_episodes", float_format="%.0f")
 
     # 2. Does it line up with VIX, and does it catch stress outside recessions?
     validation = validate_flag(dataset, episode_table)
-    save_table(validation, "crisis_validation")
+    save_table(validation, "crisis_validation", column_format="p{0.5\\textwidth}p{0.4\\textwidth}")
 
     # 3. How does it compare with the other rules we considered?
     rules = candidate_rules(crisis_series)

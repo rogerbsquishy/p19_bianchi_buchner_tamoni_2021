@@ -50,6 +50,9 @@ def numbers(output_dir=OUTPUT_DIR):
     hybrid = rec.set_index("model").loc["NN3L_macro_direct"]
     out["HybridEWOursOrig"] = f"{hybrid['orig_ours_EW']:.1f}"
     out["HybridEWPaperOrig"] = f"{hybrid['orig_paper_EW']:.1f}"
+    combo = rec.set_index("model").loc["NNavgEW_macro"]  # the network model of Test 1
+    out["NNCombEWOursCorr"] = f"{combo['corr_ours_EW']:.1f}"
+    out["NNCombEWPaperCorr"] = f"{combo['corr_paper_EW']:.1f}"
 
     cer = pd.read_csv(output_dir / "table5_cer_lookahead.csv", index_col=0)
     out["EnsemCERTenOursOrig"] = f"{cer.loc['Neural net', '10y_macro']:.2f}"
@@ -90,6 +93,65 @@ def numbers(output_dir=OUTPUT_DIR):
     out["SampleStart"] = ym(config("BBT_SAMPLE_START"))
     out["SampleEnd"] = ym(config("BBT_SAMPLE_END"))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
+    out.update(crisis_numbers(output_dir))
+    return out
+
+
+def signed(x, digits=2):
+    """Format with an explicit sign, for the math-mode macros of the extension.
+
+    >>> signed(-0.514), signed(0.308)
+    ('-0.51', '+0.31')
+    """
+    return f"{x:+.{digits}f}"
+
+
+def crisis_numbers(output_dir=OUTPUT_DIR):
+    """Macros for the credit-stress extension (#13 and #15).
+
+    Read from the outputs of ``calc_crisis_measure.py`` and
+    ``calc_stress_regression.py``. The out-of-sample counts follow the sample
+    in ``settings.py``, so they update when the sample is extended (#12).
+    """
+    out = {}
+    years = f"{config('BBT_OOS_START')[:4]}-{config('BBT_SAMPLE_END')[:4]}"
+
+    rules = pd.read_csv(output_dir / "crisis_rule_comparison.csv", index_col=0)
+    main = rules.loc[rules.index.str.contains("(proposed)", regex=False)].iloc[0]
+    out["CrisisNRules"] = f"{len(rules)}"
+    out["CrisisFlagSharePct"] = f"{100 * main['share of months flagged']:.0f}"
+    out["CrisisFlagsInRecPct"] = f"{100 * main['share of flags in recessions']:.0f}"
+    out["CrisisVIXFlagged"] = f"{main['VIX in flagged months']:.1f}"
+    out["CrisisVIXOther"] = f"{main['VIX in other months']:.1f}"
+    out["CrisisNFlaggedOOS"] = f"{int(main[f'OOS months flagged {years}'])}"
+    out["CrisisNRunsOOS"] = f"{int(main[f'OOS runs {years}'])}"
+
+    episodes = pd.read_csv(output_dir / "crisis_episodes.csv", index_col=0)
+    on = episodes["flag on during the episode"] == "Yes"
+    out["CrisisNEpisodes"] = f"{len(episodes)}"
+    out["CrisisNEpisodesOn"] = f"{on.sum()}"
+    out["CrisisEpisodesOff"] = "; ".join(episodes.index[~on])
+    out["CrisisNEpisodesOnNotRec"] = f"{(on & (episodes['NBER recession'] == 'No')).sum()}"
+
+    scores = pd.read_csv(output_dir / "stress_regression_r2oos.csv", index_col=[0, 1])
+    coefs = pd.read_csv(output_dir / "stress_regression_coefficients.csv", index_col=[0, 1])
+    rows = {"Main": ("Main", 0), "MainThree": ("Main", 1), "Nber": ("Beyond recessions", 0),
+            "NberThree": ("Beyond recessions", 1), "BaaAaa": ("Robustness", 0)}
+    for name, (group, i) in rows.items():
+        score, coef = scores.loc[group].iloc[i], coefs.loc[group].iloc[i]
+        out[f"StressGamma{name}"] = signed(coef["flag coef (pp)"])
+        out[f"StressCWp{name}"] = f"{score['Clark-West p']:.2f}"
+        out[f"StressRtwoVsNull{name}"] = signed(score["R2 vs. null"])
+    for name, i in (("Main", 0), ("MainThree", 1)):
+        out[f"StressNullRtwoHM{name}"] = signed(scores.loc["Main"].iloc[i]["null R2 vs. HM"], 1)
+    grid = coefs.loc["Sensitivity grid", "flag coef (pp)"]
+    out["StressGammaGridMax"] = signed(grid.max())
+    out["StressGammaGridMin"] = signed(grid.min())
+    out["StressNGridNegative"] = f"{(grid < 0).sum()}"
+    out["StressNGrid"] = f"{len(grid)}"
+    out["StressMinCWp"] = f"{scores['Clark-West p'].min():.2f}"
+    out["StressNComparisons"] = f"{len(scores)}"
+    out["StressNMonths"] = f"{int(scores['months'].iloc[0])}"
     return out
 
 
