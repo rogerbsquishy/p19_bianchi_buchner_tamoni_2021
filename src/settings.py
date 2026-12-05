@@ -144,9 +144,12 @@ ANALYSIS_SETTINGS = {
     "BBT_YIELD_SOURCE": "liu_wu",
     # Months between hyperparameter searches
     "BBT_HYPER_FREQ": 48,
-    # Networks trained per model (nMC) and best networks averaged (nAvg)
-    "BBT_NN_NMC": 100,
-    "BBT_NN_NAVG": 10,
+    # Networks trained per model (nMC) and best networks averaged (nAvg).
+    # The paper uses 100 and 10; we use 20 and 5 to keep training feasible
+    # (21 networks x 348-432 origins x 3 forecast sets). Every committed
+    # forecast set in data_manual/forecasts/ was made with these values.
+    "BBT_NN_NMC": 20,
+    "BBT_NN_NAVG": 5,
     # True: training window ends 12 months before the origin (corrigendum).
     # False: the original paper's look-ahead training window.
     "BBT_NO_LOOKAHEAD": True,

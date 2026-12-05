@@ -195,8 +195,8 @@ class RidgeModel(_ScaledLinearCV):
     The default grid is closest to the corrigendum (gaps of 24-38pp) but
     overfits badly under the original timing; grids up to 1000 do the
     reverse. Near-OLS ridge on ~120 macro series is very sensitive to the
-    exact panel, so this row should be revisited with the official FRED-MD
-    vintage.
+    exact panel, and ours is rebuilt from FRED (the FRED-MD vintage cannot be
+    downloaded by script), which likely explains part of the gap.
     """
 
     base_name = "Ridge"

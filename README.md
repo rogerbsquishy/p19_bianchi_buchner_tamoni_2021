@@ -41,8 +41,8 @@ original paper's timing (see below).
 ### Cached forecasts: `doit` does not retrain the networks
 
 Estimating every model takes many hours: 21 neural networks under two
-timings, each an ensemble of `nMC` networks re-trained at every one of the
-348 forecast origins. So the repository ships the finished out-of-sample
+timings, each an ensemble of `nMC` networks re-trained at every forecast
+origin (348 in the paper sample, 432 in the extended sample). So the repository ships the finished out-of-sample
 forecasts in `data_manual/forecasts/`, and **by default `doit` restores them
 from there instead of re-estimating**. A clean `doit` therefore builds every
 table and figure in a few minutes.
@@ -75,9 +75,10 @@ table and figure in a few minutes.
   ```
 
   For one model: `python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
-  The networks use the paper's `nMC=100`, `nAvg=10` (set in
-  `src/settings.py`); for a quicker one-off run pass
-  `--BBT_NN_NMC=20 --BBT_NN_NAVG=5` on the command line.
+  The networks use `nMC=20`, `nAvg=5` (set in `src/settings.py`): 20
+  networks are trained per model and the 5 with the lowest validation loss
+  are averaged. The paper uses 100 and 10; see "Data and compute choices"
+  below.
 - **To refresh the cache** after a re-estimation, then commit
   `data_manual/forecasts/`:
 
@@ -101,15 +102,19 @@ compare against. It drops the member-level forecasts to stay small.
   [their page](https://sites.google.com/view/jingcynthiawu/yield-data) as
   `data_manual/LW_monthly.xlsx`. To use the GSW curve instead, set
   `BBT_YIELD_SOURCE` to `"gsw"` in `src/settings.py`.
-- Macro: FRED-MD. The St. Louis Fed file server returns 403 to scripted
-  downloads, so **download a vintage by hand in a browser** (the paper's
-  sample ends in 2018:12, so use the 2019-01 or 2019-02 vintage) from the
-  [FRED-MD page](https://www.stlouisfed.org/research/economists/mccracken/fred-databases)
-  and save it as `data_manual/fred_md.csv`. Without it, `pull_fred_md.py`
-  rebuilds the panel series by series from FRED. That panel has 110 usable
-  series in 7 groups instead of the paper's 128 in 8: the stock-market group
-  and most orders/inventories series are missing. This affects the
-  group-ensemble networks and Figure 5.
+- Macro: FRED-MD. **The FRED-MD vintage files cannot be obtained by
+  script**: the St. Louis Fed's file server rejects automated downloads
+  (HTTP 403). `pull_fred_md.py` therefore rebuilds the panel series by series
+  from FRED, and **all reported results use this rebuilt panel**. It has 110
+  usable series in 7 groups for the paper sample (109 for the extended
+  sample, because `MZMSL` was discontinued in 2021) instead of the paper's
+  128 in 8: the stock-market group and most orders/inventories series are not
+  on FRED with full history. This affects the group-ensemble networks and
+  Figure 5. We also do not substitute a copy saved by hand: `doit` must
+  rebuild everything from scratch, which a hand-downloaded file breaks, and
+  the 2019 vintage ends in early 2019, so it could not cover the extended
+  sample through 2024 anyway. (`pull_fred_md.py` would still use a CSV saved
+  as `data_manual/fred_md.csv`, but no result here does.)
 - Targets are 12-month excess log returns on 2-, 3-, 4-, 5-, 7-, and 10-year
   bonds; forecast origins run from 1971:08 to 2017:12 (returns realized
   through 2018:12), with out-of-sample forecasts from the 1989:01 origin.
@@ -161,8 +166,8 @@ cover holding periods through 2025-12. Select the extension with
   `doit` can never start a multi-day retrain. The extension's forecasts were
   trained on the cluster (see `slurm/README.md`).
 - **Scope.** The extension covers the corrigendum timing only (no
-  `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, as in the
-  replication cache. The evaluation steps (R²OOS tables, portfolios, Figure 5,
+  `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, the same
+  as the paper sample. The evaluation steps (R²OOS tables, portfolios, Figure 5,
   reconciliation, report) still run on the paper sample only.
 
 ## Configuration
@@ -241,7 +246,7 @@ _To be filled in with the extension agreed at the consultation._
 
 Numbers below come from the cached paper-sample run in
 `data_manual/forecasts/oos_forecasts*` (origins through 2017-12; networks with
-`nMC=20`, `nAvg=5`; FRED-MD rebuilt from FRED, 110 series in 7 groups). They
+`nMC=20`, `nAvg=5`; macro panel rebuilt from FRED, 110 series in 7 groups). They
 do not cover the extended sample. "Gap" is the mean absolute difference in R²OOS across the six
 maturities between our row and the published row; the full comparison is in
 `_output/reconciliation_r2oos.csv` and `_output/reconciliation_scatter.png`.
@@ -280,11 +285,24 @@ the corrigendum describes.
    input scaling for the gradients can contribute. The explanation is in the
    report ("Which macro variables matter") and in section 5 of the tour
    notebook on the ChartBook site.
-7. **Ensemble size:** the cache uses `nMC=20`; the paper uses 100. Network
-   R²OOS moves by a few pp between runs at this size.
-8. **FRED-MD vintage:** results use the FRED rebuild. Rerun with the 2019
-   vintage in `data_manual/fred_md.csv` (and `BBT_RETRAIN=True`), then refresh
-   the cache.
+
+**Data and compute choices** (deliberate, not planned work):
+
+- **Macro data:** the FRED-MD vintage cannot be obtained by script, so every
+  result uses the panel rebuilt from FRED (110 series in 7 groups for the
+  paper sample, 109 for the extended sample; the paper has 128 in 8,
+  including a stock-market group). A hand-downloaded copy is not a substitute:
+  it breaks the from-scratch `doit` build, and the 2019 vintage cannot cover
+  the extension through 2024. The rebuilt panel likely contributes to gaps 2
+  and 6, and to the macro networks' part of gap 1; it cannot explain all of
+  gap 1, because the yields-only networks, which use no macro data, are also
+  below R1.
+- **Ensemble size:** we train 20 networks per model and average the best 5
+  (`nMC=20`, `nAvg=5` in `src/settings.py`); the paper uses 100 and 10. This
+  keeps training feasible, and all three committed forecast sets (both
+  paper-sample timings and the extended sample, trained on RCC Midway) use
+  the same size. Network R²OOS moves by a few pp between training runs at
+  this size.
 
 ## Quick Start
 

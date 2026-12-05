@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 
 from paper_tables import REPLICATION_TOLERANCE_PP
-from settings import config
+from settings import SAMPLES, config
 
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
 
@@ -101,6 +101,12 @@ def numbers(output_dir=OUTPUT_DIR):
 
     out["SampleStart"] = ym(config("BBT_SAMPLE_START"))
     out["SampleEnd"] = ym(config("BBT_SAMPLE_END"))
+    oos_start = config("BBT_OOS_START")
+    for sample, name in (("paper", "NOrigins"), ("extended", "NOriginsExt")):
+        end = SAMPLES[sample]["end"]
+        out[name] = f"{len(pd.period_range(oos_start, end, freq='M'))}"
+    out["NNMC"] = str(config("BBT_NN_NMC", cast=int))
+    out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
     return out
 
