@@ -1,0 +1,129 @@
+{
+  "created": "2026-12-03",
+  "settings": {
+    "BBT_SAMPLE_START": "1971-08",
+    "BBT_SAMPLE_END": "2024-12",
+    "BBT_OOS_START": "1989-01",
+    "BBT_YIELD_SOURCE": "liu_wu",
+    "BBT_HYPER_FREQ": "48"
+  },
+  "run": {
+    "BBT_NO_LOOKAHEAD": true,
+    "BBT_NN_NMC": 20,
+    "BBT_NN_NAVG": 5,
+    "macro_source": "fred_rebuild",
+    "n_macro_series": 109
+  },
+  "models": {
+    "ElasticNet_fwd": {},
+    "ElasticNet_macro_cp": {},
+    "ElasticNet_macro_fwd": {},
+    "Ensem1L_direct": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "Ensem1L_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "Ensem2L_direct": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "Ensem2L_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "Ensem3L_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "ET_fwd": {},
+    "ET_macro_fwd": {},
+    "GBT_fwd": {},
+    "GBT_macro_fwd": {},
+    "HistoricalMean": {},
+    "Lasso_fwd": {},
+    "Lasso_macro_cp": {},
+    "Lasso_macro_fwd": {},
+    "NN1L3_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN1L5_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN1L7_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN1L_macro_direct": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN1L_macro_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN2L3_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN2L5_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN2L7_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN2L_macro_direct": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN2L_macro_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L3_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L543_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L5_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L7_fwd": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L_macro_direct": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "NN3L_macro_net": {
+      "n_mc": 20,
+      "n_avg": 5
+    },
+    "PCA10_fwd": {},
+    "PCA3_fwd": {},
+    "PCA5_fwd": {},
+    "PCA8_macro": {},
+    "PCALN_macro_cp": {},
+    "PCAsq3_fwd": {},
+    "PCAsq5_fwd": {},
+    "PLS3_fwd": {},
+    "PLS5_fwd": {},
+    "PLS8_macro_cp": {},
+    "RF_fwd": {},
+    "RF_macro_fwd": {},
+    "Ridge_fwd": {},
+    "Ridge_macro_cp": {},
+    "Ridge_macro_fwd": {}
+  }
+}

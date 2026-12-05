@@ -34,7 +34,9 @@ sample settings. Retrain everything with
     python src/forecast_oos.py --BBT_RETRAIN=True
 
 Forecasts are saved to ``DATA_DIR/oos_forecasts/<model>.parquet``
-(``oos_forecasts_lookahead`` when ``BBT_NO_LOOKAHEAD=False``). Neural networks
+(``oos_forecasts_lookahead`` when ``BBT_NO_LOOKAHEAD=False``, and
+``oos_forecasts_ext`` for the extended sample, ``--BBT_SAMPLE=extended``).
+Neural networks
 also write ``<model>_members.npz`` with every member's forecasts and
 validation losses, the per-origin validation loss of the averaged ensemble
 (used for the inverse-validation-loss combination), and, for the Figure 5
@@ -50,7 +52,7 @@ import pandas as pd
 from joblib import Parallel, delayed
 
 from bbt_models import sklearn_models
-from build_bbt_dataset import HORIZON, load_dataset
+from build_bbt_dataset import HORIZON, SAMPLE_SUFFIX, load_dataset
 from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
@@ -63,8 +65,10 @@ NO_LOOKAHEAD = config(
     cast=lambda v: str(v).lower() in ("1", "true", "yes"),
 )
 N_JOBS = config("BBT_N_JOBS", default=-1, cast=int)
-# Keep forecasts from the provided code's timing separate from the default run
-RUN_SUFFIX = "" if NO_LOOKAHEAD else "_lookahead"
+# Keep forecasts from the provided code's timing, and from the extended sample,
+# separate from the default run: "" (paper sample, corrigendum timing),
+# "_lookahead", "_ext" (extended sample), or "_ext_lookahead".
+RUN_SUFFIX = SAMPLE_SUFFIX + ("" if NO_LOOKAHEAD else "_lookahead")
 FORECAST_DIR = DATA_DIR / f"oos_forecasts{RUN_SUFFIX}"
 
 

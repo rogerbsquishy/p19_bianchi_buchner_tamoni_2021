@@ -396,3 +396,15 @@ def test_realized_returns_round_trip(tmp_path):
     realized = pd.DataFrame({"xr2": [0.1, -0.2, 0.3]}, index=idx)
     save_realized(realized, tmp_path)
     pd.testing.assert_frame_equal(load_realized(tmp_path), realized, check_freq=False)
+
+
+def test_realized_returns_are_kept_per_sample(tmp_path):
+    from forecast_cache import load_realized, save_realized
+
+    idx = pd.date_range("2000-01-31", periods=3, freq="ME")
+    paper = pd.DataFrame({"xr2": [0.1, -0.2, 0.3]}, index=idx)
+    extended = paper * 2
+    save_realized(paper, tmp_path, suffix="")
+    save_realized(extended, tmp_path, suffix="_ext")
+    pd.testing.assert_frame_equal(load_realized(tmp_path, suffix=""), paper, check_freq=False)
+    pd.testing.assert_frame_equal(load_realized(tmp_path, suffix="_ext"), extended, check_freq=False)

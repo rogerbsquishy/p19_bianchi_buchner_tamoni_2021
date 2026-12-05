@@ -124,7 +124,7 @@ def _realized():
     """Realized 12-month excess returns stored with the cache (percent)."""
     from forecast_cache import load_realized
 
-    realized = load_realized(CACHE_ROOT)
+    realized = load_realized(CACHE_ROOT, suffix="")  # always the paper sample
     assert realized is not None, (
         "data_manual/forecasts/realized_excess_returns.parquet is missing; run "
         "`python src/forecast_cache.py save` after building the dataset"
