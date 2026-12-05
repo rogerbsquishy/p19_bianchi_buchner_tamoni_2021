@@ -48,14 +48,20 @@ from there instead of re-estimating**. A clean `doit` therefore builds every
 table and figure in a few minutes.
 
 - `data_manual/forecasts/oos_forecasts/` holds the default (corrigendum)
-  timing; `oos_forecasts_lookahead/` holds the original paper's timing.
+  timing; `oos_forecasts_lookahead/` holds the original paper's timing;
+  `oos_forecasts_ext/` holds the extended sample (`--BBT_SAMPLE=extended`, see
+  "Update" below).
   `manifest.json` in each folder records the date, the sample settings, the
   data sources, and the ensemble size (`nMC`/`nAvg`) of every network.
+- `realized_excess_returns.parquet` stores the realized returns the paper
+  forecasts are tested on, so the replication tests need no download;
+  `realized_excess_returns_ext.parquet` is the same for the extended sample.
+  `python src/forecast_cache.py save [--BBT_SAMPLE=extended]` refreshes them.
 - The cache is only used if its sample settings (`BBT_SAMPLE_START`,
   `BBT_SAMPLE_END`, `BBT_OOS_START`, `BBT_YIELD_SOURCE`, `BBT_HYPER_FREQ`)
-  match the current ones. Changing any of them, e.g. moving `BBT_SAMPLE_END`
-  for the 2026 extension, re-estimates the models instead of reusing stale
-  forecasts.
+  match the current ones. Changing any of them re-estimates the models
+  instead of reusing stale forecasts. Each sample has its own cache folder,
+  so switching `BBT_SAMPLE` does not invalidate the other one.
 - The evaluation steps (tables, portfolios, Figure 5, reconciliation) always
   run on the restored forecasts against realized returns from your local
   dataset.
@@ -84,8 +90,9 @@ table and figure in a few minutes.
   ```
 
 The cache keeps the averaged forecasts, each network's per-origin ensemble
-validation loss (needed for the inverse-validation-loss combination), and the
-Figure 5 gradients. It drops the member-level forecasts to stay small.
+validation loss (needed for the inverse-validation-loss combination), the
+Figure 5 gradients, and the realized excess returns the replication tests
+compare against. It drops the member-level forecasts to stay small.
 
 **Data.**
 - Yields: Liu and Wu (2021) monthly zero-coupon yields, as in the paper
@@ -129,10 +136,34 @@ reproduces the original paper and the provided code, which train on rows up to
 subnetwork follows the timing: 2 layers of 3 nodes as in the corrigendum, or
 the original paper's architectures under the look-ahead timing.
 
-**Update.** `BBT_SAMPLE_END` in `src/settings.py` sets the last forecast
-origin; Liu–Wu data currently run through 2025:12, so the longest possible
-window ends at the 2024:12 origin. Changing it forces the models to be
-re-estimated (the cache only matches the paper's sample).
+**Update (data extension to 2025-12).** The project also runs on a longer
+sample that is kept apart from the replication. `BBT_SAMPLE` in
+`src/settings.py` selects it: `paper` (the default, origins through 2017-12) or
+`extended` (origins through 2024-12). Liu–Wu yields run through 2025-12, and
+each forecast is scored against the return realized 12 months later, so 2024-12
+is the last origin whose return is observed; the extended returns therefore
+cover holding periods through 2025-12. Select the extension with
+`--BBT_SAMPLE=extended`, e.g.
+`python src/build_bbt_dataset.py --BBT_SAMPLE=extended`.
+
+- **Separate files.** `BBT_SAMPLE_END` and the file-name suffix follow
+  `BBT_SAMPLE`. Every file of the extension carries an `_ext` suffix
+  (`_data/bbt_*_ext.parquet`, `_data/oos_forecasts_ext/`,
+  `_output/validation_checks_ext.*`), so the replication files are never
+  overwritten. On the overlap through 2017-12 the extended returns and
+  forward rates equal the paper's.
+- **One fewer macro series.** Series with gaps inside the window are dropped.
+  `MZMSL`, discontinued in 2021-02, is dropped, so the extended panel has 109
+  series against the paper's 110.
+- **Pipeline tasks.** `doit build_bbt_dataset_ext`, `doit validate_data_ext`,
+  and `doit forecast_oos_ext`. The forecast tasks exist only while
+  `data_manual/forecasts/oos_forecasts_ext/manifest.json` exists, so a plain
+  `doit` can never start a multi-day retrain. The extension's forecasts were
+  trained on the cluster (see `slurm/README.md`).
+- **Scope.** The extension covers the corrigendum timing only (no
+  `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, as in the
+  replication cache. The evaluation steps (R²OOS tables, portfolios, Figure 5,
+  reconciliation, report) still run on the paper sample only.
 
 ## Configuration
 
@@ -171,18 +202,32 @@ Results are in `_output/validation_checks.csv/.tex` and
 ## Tests
 
 `pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
-and as the `run_pytest` doit task:
+and as the `run_pytest` doit task. `pytest.ini` adds `--doctest-modules`, so
+both run the same tests, doctests included. No test needs network access or a
+built `_data/` folder.
 
 - `src/test_bbt_replication.py`: unit tests of the dataset, models, timing,
-  and evaluation on synthetic data.
+  evaluation, portfolios, and the forecast cache on synthetic data.
+- `src/test_validate_data.py`: each kind of data-validation stop check passes
+  on consistent data and fails on data broken the way it is meant to catch
+  (misaligned holding period, diverging reference curve, missing month,
+  implausible yield).
+- `src/test_report_numbers.py`: the report's LaTeX macros escape special
+  characters, so a generated value cannot break the compile.
 - `src/test_replication_vs_paper.py`: every row of Tables 1/R1 and 2/R2,
-  recomputed from the committed forecasts, against the published row. A row
-  passes if its mean absolute R²OOS gap over the six maturities is at most
-  `REPLICATION_TOLERANCE_PP` (5 pp, in `src/paper_tables.py`). Rows that do
-  not yet match are marked `xfail` with the reason; pytest reports XPASS when
-  a fix brings one inside the tolerance.
+  recomputed from the committed forecasts and realized returns in
+  `data_manual/forecasts/`, against the published row. A row passes if its
+  mean absolute R²OOS gap over the six maturities is at most
+  `REPLICATION_TOLERANCE_PP` (5 pp, in `src/paper_tables.py`).
+  - Rows that do not yet match are listed in `KNOWN_MISSES` with the reason
+    and marked as strict `xfail`: when a fix brings a row inside the
+    tolerance, the test fails with `XPASS(strict)` until the row is removed
+    from the list, so the list cannot go stale.
+  - `test_committed_cache_matches_settings` fails if the committed forecasts
+    were made with other sample settings than `settings.py`, so the row tests
+    cannot all skip and pass vacuously. Refresh the cache with
+    `python src/forecast_cache.py save` after retraining.
 - `src/test_settings.py`: analysis settings cannot come from `.env`.
-- Doctests: `pytest --doctest-modules src`.
 
 ## Extension
 
@@ -194,9 +239,10 @@ _To be filled in with the extension agreed at the consultation._
 
 ## Replication status
 
-Numbers below come from the cached run in `data_manual/forecasts/`
-(networks with `nMC=20`, `nAvg=5`; FRED-MD rebuilt from FRED, 110 series in
-7 groups). "Gap" is the mean absolute difference in R²OOS across the six
+Numbers below come from the cached paper-sample run in
+`data_manual/forecasts/oos_forecasts*` (origins through 2017-12; networks with
+`nMC=20`, `nAvg=5`; FRED-MD rebuilt from FRED, 110 series in 7 groups). They
+do not cover the extended sample. "Gap" is the mean absolute difference in R²OOS across the six
 maturities between our row and the published row; the full comparison is in
 `_output/reconciliation_r2oos.csv` and `_output/reconciliation_scatter.png`.
 
@@ -209,7 +255,7 @@ Switching only the training window moves our results from the original
 tables to the corrigendum tables for most rows, which is the reconciliation
 the corrigendum describes.
 
-**Known gaps** (to revisit before the 2026 extension):
+**Known gaps** (to revisit):
 
 1. **Networks under the default timing** are about 10 pp below Tables R1/R2,
    mostly at the 2- and 3-year maturities. The same networks match the

@@ -20,25 +20,31 @@ several points with small changes in the data (our macro panel has 110
 series instead of 128) and, for the networks, between training runs.
 
 Rows we know miss are marked ``xfail`` with the reason (see "Known gaps" in
-the README), so the test suite documents them instead of hiding them. When a
-fix brings one inside the tolerance, pytest reports it as XPASS: remove it
-from ``KNOWN_MISSES``.
+the README), so the test suite documents them instead of hiding them. The
+marks are strict: when a fix brings a row inside the tolerance, the test
+fails with ``XPASS(strict)`` until the row is removed from ``KNOWN_MISSES``,
+so the list cannot silently go stale.
 
-The realized returns come from ``DATA_DIR/bbt_excess_returns.parquet`` when
-the pipeline has built it, and otherwise are rebuilt from the Liu-Wu yields
-(downloaded if needed), so the tests also run in CI.
+``test_committed_cache_matches_settings`` makes sure the replication tests
+actually run: if the committed forecasts were made with other sample
+settings than ``settings.py`` (for example after changing
+``BBT_SAMPLE_END`` for the extension without refreshing the cache), every
+row would otherwise be skipped and the suite would pass vacuously.
+
+The realized returns come from ``realized_excess_returns.parquet``, committed
+next to the cached forecasts, so the tests are deterministic and need no
+network: a revision of the published Liu-Wu file cannot flip a row near the
+tolerance. ``python src/forecast_cache.py save`` refreshes both together.
 """
 
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import pytest
 
 from paper_tables import COLS, REPLICATION_TOLERANCE_PP, TABLE1, TABLE2, all_rows
 from settings import config
 
-DATA_DIR = Path(config("DATA_DIR"))
 CACHE_ROOT = Path(config("MANUAL_DATA_DIR")) / "forecasts"
 TOLERANCE_PP = REPLICATION_TOLERANCE_PP
 MATS = COLS[:-1]
@@ -91,7 +97,7 @@ KNOWN_MISSES = {
             "NN3L7_fwd",
             "NN1L_macro_direct",
             "NN2L_macro_net",
-            "Ensem1L_direct",
+            "Ensem1L_direct",  # 5.002 pp: on the line, misses by a hair
             "Ensem2L_net",
         ]
     },
@@ -115,25 +121,15 @@ KNOWN_MISSES = {
 
 
 def _realized():
-    """Realized 12-month excess returns over the sample (percent)."""
-    path = DATA_DIR / "bbt_excess_returns.parquet"
-    if path.exists():
-        return pd.read_parquet(path)
-    from build_bbt_dataset import excess_returns
-    from validate_data import sample_dates
+    """Realized 12-month excess returns stored with the cache (percent)."""
+    from forecast_cache import load_realized
 
-    lw_path = DATA_DIR / "liu_wu_yields.parquet"
-    if not lw_path.exists():
-        try:
-            import pull_liu_wu
-
-            DATA_DIR.mkdir(parents=True, exist_ok=True)
-            pull_liu_wu.pull_liu_wu().to_parquet(lw_path)
-        except (OSError, ValueError) as exc:  # download failed: nothing to test
-            pytest.skip(f"Liu-Wu yields unavailable: {exc}")
-    from pull_liu_wu import load_liu_wu
-
-    return excess_returns(load_liu_wu(DATA_DIR)).reindex(sample_dates())
+    realized = load_realized(CACHE_ROOT, suffix="")  # always the paper sample
+    assert realized is not None, (
+        "data_manual/forecasts/realized_excess_returns.parquet is missing; run "
+        "`python src/forecast_cache.py save` after building the dataset"
+    )
+    return realized
 
 
 def _cache_matches(folder):
@@ -170,7 +166,7 @@ def _cases():
                 if (timing, model) in KNOWN_MISSES:
                     marks = [
                         pytest.mark.xfail(
-                            reason=KNOWN_MISSES[timing, model], strict=False
+                            reason=KNOWN_MISSES[timing, model], strict=True
                         )
                     ]
                 yield pytest.param(
@@ -185,6 +181,26 @@ def mean_abs_gap(ours, published):
     1.5
     """
     return float(np.mean(np.abs(np.asarray(ours) - np.asarray(published))))
+
+
+def test_committed_cache_matches_settings():
+    stale = [folder for folder in TIMINGS.values() if not _cache_matches(folder)]
+    assert not stale, (
+        f"data_manual/forecasts/{stale} was made with other sample settings than "
+        "settings.py; rerun the forecasts (BBT_RETRAIN=True) and refresh the cache "
+        "with `python src/forecast_cache.py save`"
+    )
+
+
+def test_known_misses_refer_to_published_rows():
+    published = {
+        (timing, model)
+        for table in (TABLE1, TABLE2)
+        for _, model, _, orig, corr in all_rows(table)
+        for timing, values in (("corrigendum", corr), ("original", orig))
+        if values is not None
+    }
+    assert set(KNOWN_MISSES) <= published
 
 
 @pytest.mark.parametrize("timing, model, published", list(_cases()))
