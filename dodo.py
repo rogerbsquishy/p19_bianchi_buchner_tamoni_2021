@@ -75,7 +75,7 @@ def mv(from_path, to_path):
 # cache unless BBT_RETRAIN=True) -> tables and figures -> tests -> notebook ->
 # LaTeX report -> ChartBook site.
 
-from bbt_models import sklearn_models
+from bbt_models import sklearn_models, stress_models
 from bbt_nn import NN_SPECS
 
 BBT_SKLEARN_MODELS = list(sklearn_models())
@@ -353,6 +353,90 @@ if (BBT_EXT_CACHE / "manifest.json").exists():
 
 def _forecast_deps(fdir):
     return [DATA_DIR / fdir / f"{m}.parquet" for m in BBT_ALL_MODELS]
+
+
+BBT_STRESS_MODELS = list(stress_models())
+
+
+# Test 2 runs on both samples: the paper's (origins through 2017-12) and the
+# extension's (through 2024-12, ``--BBT_SAMPLE=extended``). The extension's
+# forecasts and outputs carry the "_ext" suffix, so the two never overwrite each
+# other. (sub-task suffix, CLI flag, dataset files, data-validation task)
+STRESS_SAMPLES = [
+    ("", "", BBT_DATASET, "validate_data"),
+    ("_ext", BBT_EXT_FLAG, BBT_DATASET_EXT, "validate_data_ext"),
+]
+
+
+def _stress_forecasts_task(suffix, flag, dataset, validate_task):
+    return {
+        "actions": [
+            f"python ./src/forecast_oos.py --models {' '.join(BBT_STRESS_MODELS)} {flag}"
+        ],
+        "targets": [
+            DATA_DIR / f"oos_forecasts{suffix}" / f"{m}.parquet"
+            for m in BBT_STRESS_MODELS
+        ],
+        "file_dep": [
+            "./src/forecast_oos.py",
+            "./src/bbt_models.py",
+            *dataset,
+            DATA_DIR / "crisis_measure.parquet",
+        ],
+        "task_dep": [validate_task],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
+def task_stress_forecasts():
+    """Extension (#15): stress-adjusted linear regressions, same engine and training gap"""
+    return _stress_forecasts_task(*STRESS_SAMPLES[0])
+
+
+def task_stress_forecasts_ext():
+    """Extension (#15): the stress-adjusted regressions on the extended sample (through 2024-12)"""
+    return _stress_forecasts_task(*STRESS_SAMPLES[1])
+
+
+STRESS_REGRESSION_TABLES = ["stress_regression_r2oos", "stress_regression_by_maturity",
+                            "stress_regression_coefficients"]
+STRESS_NULL_MODELS = ["HistoricalMean", "PCA10_fwd", "PCA3_fwd"]
+
+
+def _stress_regression_task(suffix, flag, dataset, validate_task):
+    return {
+        "actions": [f"python ./src/calc_stress_regression.py {flag}".strip()],
+        "targets": [
+            *[
+                OUTPUT_DIR / f"{name}{suffix}.{ext}"
+                for name in STRESS_REGRESSION_TABLES
+                for ext in ("csv", "tex")
+            ],
+            OUTPUT_DIR / f"stress_regression{suffix}.png",
+        ],
+        "file_dep": [
+            "./src/calc_stress_regression.py",
+            DATA_DIR / "crisis_measure.parquet",  # the flags behind the coefficients
+            *dataset,
+            *[
+                DATA_DIR / f"oos_forecasts{suffix}" / f"{m}.parquet"
+                for m in BBT_STRESS_MODELS + STRESS_NULL_MODELS
+            ],
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
+def task_stress_regression():
+    """Extension (#15): R2OOS and Clark-West tests of the stress-adjusted models"""
+    return _stress_regression_task(*STRESS_SAMPLES[0])
+
+
+def task_stress_regression_ext():
+    """Extension (#15): the same tests on the extended sample (outputs end in _ext)"""
+    return _stress_regression_task(*STRESS_SAMPLES[1])
 
 
 def task_evaluate_oos():

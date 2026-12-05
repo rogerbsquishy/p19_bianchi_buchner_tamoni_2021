@@ -87,6 +87,41 @@ def with_ew(df):
     return out
 
 
+def build_common_sample(forecasts, realized, models, benchmark=BENCHMARK):
+    """Line up realized returns, the benchmark and every model on the same origins.
+
+    An origin is kept only when the realized return, the benchmark and every
+    model have a value for every maturity, so all models are scored on
+    identical realized dates. The ``EW`` column is added after the dates are
+    chosen. Used by the crisis extension (#14, #15).
+
+    Args:
+        forecasts (dict of pd.DataFrame): Forecasts by model name, one row per
+            origin and one column per maturity.
+        realized (pd.DataFrame): Realized excess returns, row t holding the
+            return from t to t + 12 (the same index as the forecasts).
+        models (dict): Label -> model name in ``forecasts``.
+        benchmark (str): Name of the benchmark forecast.
+
+    Returns:
+        dict of pd.DataFrame: ``"realized"``, ``"benchmark"`` and one entry per
+            model label, all with the same index and columns (maturities and EW).
+    """
+    frames = {
+        "realized": realized,
+        "benchmark": forecasts[benchmark],
+        **{label: forecasts[name] for label, name in models.items()},
+    }
+    columns = list(forecasts[benchmark].columns)
+    has_all = pd.concat(
+        [f.reindex(columns=columns).notna().all(axis=1) for f in frames.values()],
+        axis=1,
+        join="inner",
+    ).all(axis=1)
+    origins = has_all.index[has_all.to_numpy()]
+    return {key: with_ew(f.loc[origins, columns]) for key, f in frames.items()}
+
+
 def load_forecasts(forecast_dir=FORECAST_DIR):
     forecast_dir = Path(forecast_dir)
     return {p.stem: pd.read_parquet(p) for p in sorted(forecast_dir.glob("*.parquet"))}
