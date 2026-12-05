@@ -31,7 +31,16 @@ Coverage and filter counts
     - The sample is a complete monthly grid from ``BBT_SAMPLE_START`` to
       ``BBT_SAMPLE_END`` with no missing yields or returns. Stop.
     - Macro series kept after the balanced-panel filter, against the paper's
-      128 in 8 groups. Flag if fewer.
+      128 in 8 groups. Flag if fewer. This flag is expected to warn on every
+      run: the current-vintage FRED-MD file keeps 110 series in 7 groups in
+      the paper window (issue #4), and the extension keeps 109 because MZMSL,
+      discontinued in 2021-02, has gaps inside the longer window.
+
+Extension only (``--BBT_SAMPLE=extended``, issue #3)
+    - No Liu-Wu month is missing from the first origin through the last
+      realized return (12 months after the last origin). Stop.
+    - The dataset was built from Liu-Wu yields, not GSW. Stop. Together these
+      mean the extension uses one source throughout.
 
 Behavior through time
     - Months in which the 10-year yield moves by more than 150 bp. Flag
@@ -102,7 +111,7 @@ def sample_dates(sample_start=SAMPLE_START, sample_end=SAMPLE_END):
     return pd.date_range(start, end, freq="ME")
 
 
-def run_checks(data, lw, gsw, dates):
+def run_checks(data, lw, gsw, dates, extended=False, source=YIELD_SOURCE):
     """Run every check and return one row per check.
 
     Parameters
@@ -113,6 +122,12 @@ def run_checks(data, lw, gsw, dates):
         Month-end yields ``y1, ..., y10`` in percent from Liu-Wu and GSW.
     dates : DatetimeIndex
         The sample's forecast origins.
+    extended : bool
+        True for the post-publication extension. Adds two *stop* checks that
+        the extension uses Liu-Wu throughout, with no mid-sample change of
+        source (issue #3).
+    source : str
+        The yield source the dataset was built from (``BBT_YIELD_SOURCE``).
     """
     rows = []
     fwd, xr = data["forwards"], data["excess_returns"]
@@ -156,7 +171,7 @@ def run_checks(data, lw, gsw, dates):
             warnings.warn(f"{m}-year excess return correlation with GSW {corr:.3f}")
 
     # Identities and plausibility use the curve the dataset was built from
-    raw = lw if YIELD_SOURCE == "liu_wu" else gsw
+    raw = lw if source == "liu_wu" else gsw
     raw_s = raw.reindex(dates)
     fwd_err = max(
         (fwd[[f"f{k}" for k in range(1, n + 1)]].mean(axis=1) - raw_s[f"y{n}"])
@@ -263,8 +278,37 @@ def run_checks(data, lw, gsw, dates):
         )
     )
 
+    # Extension: one source (Liu-Wu) from the first origin to the last
+    # realized return, so the longer sample has no mid-sample switch
+    if extended:
+        needed = pd.date_range(
+            dates[0], dates[-1] + pd.offsets.MonthEnd(HORIZON), freq="ME"
+        )
+        lw_cols = [f"y{n}" for n in range(1, N_FORWARDS + 1)]
+        lw_missing = int(lw[lw_cols].reindex(needed).isna().any(axis=1).sum())
+        rows.append(
+            _check(
+                "Liu-Wu months missing through the last realized return",
+                "coverage",
+                lw_missing,
+                0,
+                "stop",
+                lw_missing == 0,
+            )
+        )
+        rows.append(
+            _check(
+                "Dataset built from Liu-Wu yields (1 = yes)",
+                "coverage",
+                int(source == "liu_wu"),
+                1,
+                "stop",
+                source == "liu_wu",
+            )
+        )
+
     # Behavior through time
-    moves = 100 * raw["y10"].diff().reindex(dates).abs()
+    moves =100 * raw["y10"].diff().reindex(dates).abs()
     big = moves[moves > BIG_MOVE_BP]
     rows.append(
         _check(
@@ -351,7 +395,7 @@ def main():
     gsw = monthly_yields(load_fed_yield_curve(DATA_DIR), N_FORWARDS)
     dates = sample_dates()
 
-    checks = run_checks(data, lw, gsw, dates)
+    checks = run_checks(data, lw, gsw, dates, extended=bool(SAMPLE_SUFFIX))
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     checks.to_csv(OUTPUT_DIR / f"validation_checks{SAMPLE_SUFFIX}.csv", index=False)
     (OUTPUT_DIR / f"validation_checks{SAMPLE_SUFFIX}.tex").write_text(

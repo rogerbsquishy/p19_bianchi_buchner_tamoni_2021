@@ -111,3 +111,43 @@ def test_coverage_flags_compare_with_paper_counts(clean):
     series = checks.loc["Macro series after balanced-panel filter"]
     assert series["action"] == "flag" and not series["passed"]
     assert series["statistic"] == 3 and series["threshold"] == 128
+
+
+# --- Extension checks (issue #3): one yield source throughout ----------------
+
+
+def test_paper_window_has_no_extension_checks(clean):
+    checks = run_checks(*clean)
+    assert not checks["check"].str.contains("Liu-Wu months missing").any()
+    assert not checks["check"].str.contains("built from Liu-Wu").any()
+
+
+def test_extension_with_full_liu_wu_coverage_passes(clean):
+    checks = run_checks(*clean, extended=True)
+    assert _failed_stop_checks(checks) == set()
+    added = checks.set_index("check").loc[
+        [
+            "Liu-Wu months missing through the last realized return",
+            "Dataset built from Liu-Wu yields (1 = yes)",
+        ]
+    ]
+    assert added["passed"].all() and (added["action"] == "stop").all()
+
+
+def test_extension_fails_when_liu_wu_ends_before_last_realized_return(clean):
+    data, lw, gsw, dates = clean
+    # The last origin is 2017-12, so its return needs Liu-Wu through 2018-12
+    short = lw.loc[:"2018-06-30"]
+    checks = run_checks(data, short, gsw, dates, extended=True)
+    row = checks.set_index("check").loc[
+        "Liu-Wu months missing through the last realized return"
+    ]
+    assert row["statistic"] == 6 and not row["passed"]
+    assert "coverage" in _failed_stop_checks(checks)
+
+
+def test_extension_fails_when_built_from_gsw(clean):
+    data, lw, gsw, dates = clean
+    checks = run_checks(data, lw, gsw, dates, extended=True, source="gsw")
+    row = checks.set_index("check").loc["Dataset built from Liu-Wu yields (1 = yes)"]
+    assert row["statistic"] == 0 and not row["passed"]
