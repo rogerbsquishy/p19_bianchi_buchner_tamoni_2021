@@ -355,11 +355,9 @@ need editing first: `slurm/forecast_one_model.sh` hard-codes
 (`python src/forecast_cache.py save`, for each timing) and remove the
 `_NN_SMALL` misses in `src/test_replication_vs_paper.py` that pass.
 
-Still open (needs a person, not code). The FRED-MD vintage is no longer open: the team decided to keep the FRED rebuild (#22).
-
-- **Redistribution of the authors' code.** `ProvidedReplicationCode/` is
-  committed. Confirm we may keep it in a public repository; if not, remove it
-  and link to the source instead.
+Settled by the team: `ProvidedReplicationCode/` may stay in the public
+repository (#2), and the macro data stay the FRED rebuild rather than the 2019
+FRED-MD vintage (#22).
 
 ## Quick Start
 
