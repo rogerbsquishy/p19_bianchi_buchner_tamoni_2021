@@ -89,6 +89,8 @@ def numbers(output_dir=OUTPUT_DIR):
 
     out["SampleStart"] = ym(config("BBT_SAMPLE_START"))
     out["SampleEnd"] = ym(config("BBT_SAMPLE_END"))
+    out["NNMC"] = str(config("BBT_NN_NMC", cast=int))
+    out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
     return out
 

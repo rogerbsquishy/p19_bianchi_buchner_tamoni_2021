@@ -1,7 +1,12 @@
 """Pull the FRED-MD monthly macro panel (McCracken and Ng, 2016).
 
 Bianchi, Buchner, and Tamoni (2021) use FRED-MD as their set of macroeconomic
-predictors. The data are obtained in the following order of preference:
+predictors.
+
+The FRED-MD vintage files cannot be obtained by script: the St. Louis Fed's
+file server rejects automated downloads (HTTP 403). In practice the pipeline
+therefore uses option 3 below, and every reported result is based on that
+rebuilt panel. The function tries, in order:
 
 1. A FRED-MD CSV that you downloaded by hand and saved as
    ``data_manual/fred_md.csv`` (any vintage, e.g. ``2019-02.csv`` renamed).

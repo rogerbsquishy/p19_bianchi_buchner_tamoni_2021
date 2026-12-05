@@ -56,7 +56,7 @@ TIMINGS = {
 }
 
 _NN_DEFAULT = "networks are ~10 pp below R1/R2 under the corrigendum timing"
-_NN_SMALL = "network ensemble size in the cache is nMC=20 (paper: 100)"
+_NN_SMALL = "we train nMC=20 networks per model (paper: 100), so results vary by a few pp"
 _TREES_LA = "tree ensembles are 10-20 pp below Tables 1/2 under look-ahead timing"
 _MACRO = "macro panel rebuilt from FRED: 110 series in 7 groups (paper: 128 in 8)"
 _RIDGE = "no ridge penalty grid matches both papers"

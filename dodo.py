@@ -101,9 +101,6 @@ BBT_DATASET = bbt_dataset_files()
 # carries the "_ext" suffix, so the paper's replication files are never touched.
 BBT_EXT_FLAG = "--BBT_SAMPLE=extended"
 BBT_DATASET_EXT = bbt_dataset_files("_ext")
-# The extension's network ensemble size; matches the replication's cache
-# (data_manual/forecasts/oos_forecasts/manifest.json)
-BBT_EXT_NN_FLAGS = "--BBT_NN_NMC=20 --BBT_NN_NAVG=5"
 BBT_EXT_CACHE = MANUAL_DATA_DIR / "forecasts" / "oos_forecasts_ext"
 BBT_LOOKAHEAD_FLAG = "--BBT_NO_LOOKAHEAD=False"
 # Timing runs: (doit sub-task suffix, CLI flag, forecast dir, output suffix)
@@ -334,8 +331,7 @@ if (BBT_EXT_CACHE / "manifest.json").exists():
             yield {
                 "name": model,
                 "actions": [
-                    f"python ./src/forecast_oos.py --models {model} "
-                    f"{BBT_EXT_FLAG} {BBT_EXT_NN_FLAGS}"
+                    f"python ./src/forecast_oos.py --models {model} {BBT_EXT_FLAG}"
                 ],
                 "targets": [DATA_DIR / "oos_forecasts_ext" / f"{model}.parquet"],
                 "file_dep": [

@@ -1,7 +1,7 @@
 """Committed cache of out-of-sample forecasts, so ``doit`` need not retrain.
 
-Training all 21 networks under both timings with the paper's ensemble size
-(``nMC=100``, ``nAvg=10``) takes many hours. The forecasts are small, so the
+Training all 21 networks under both timings (``nMC=20``, ``nAvg=5``, set in
+``settings.py``) takes many hours. The forecasts are small, so the
 repository ships them in ``data_manual/forecasts/``:
 
     data_manual/forecasts/
@@ -32,7 +32,7 @@ replication tests (``test_replication_vs_paper.py``) are self-contained: they
 need no download, and a later revision of the published Liu-Wu file cannot
 change their outcome. ``save`` refreshes them from the local dataset.
 
-To refresh the cache after a new run (e.g. with the full ``nMC=100``):
+To refresh the cache after a new run:
 
     python src/forecast_cache.py save                     # default timing
     python src/forecast_cache.py save --BBT_NO_LOOKAHEAD=False
