@@ -22,9 +22,10 @@ Pre-registered setup (``docs_src/CRISIS_PREREG.md``, section 3):
 - Fragility check: drop one stress run at a time and recompute.
 - Robustness splits (from 1990): VIX above 30, and the safe-haven regime.
 
-**Run this only after the neural-net replication gap is closed or explained
-(#7)**, as the pre-registration requires. For that reason it is not yet a
-``doit`` task.
+The pre-registration requires the neural-net replication gap (#7) to be
+closed or explained first. #7 was closed with a written explanation (README,
+known gap 1), so the ``doit`` tasks ``crisis_regimes`` and
+``crisis_regimes_ext`` now run it.
 
 Outputs (``OUTPUT_DIR``):
 
@@ -185,7 +186,7 @@ def r2_dropping_each_run(sample, labels, column="EW"):
 ########################################################
 ## Figure and output
 ########################################################
-def plot_regime_r2(regime_table, path, column="EW"):
+def plot_regime_r2(regime_table, path, column="EW", period=""):
     """
     Bar chart of R2OOS by regime and model, one panel per split.
 
@@ -194,6 +195,7 @@ def plot_regime_r2(regime_table, path, column="EW"):
             indexed by (split, regime, model).
         path (Path): Where to save the PNG.
         column (str): Maturity or ``"EW"`` to plot.
+        period (str): Forecast origins covered, shown in the subtitle (e.g. ``"1989-01 to 2017-12"``).
 
     Returns:
         None
@@ -209,11 +211,12 @@ def plot_regime_r2(regime_table, path, column="EW"):
     colors = ["tab:blue", "dimgray"]
     bar_width = 0.8 / len(models)
 
-    fig, axes = plt.subplots(1, len(splits), figsize=(11, 4.2), sharey=True)
-    fig.subplots_adjust(left=0.08, right=0.98, top=0.78, bottom=0.2, wspace=0.08)
+    fig, axes = plt.subplots(1, len(splits), figsize=(11, 4.6), sharey=True)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.68, bottom=0.18, wspace=0.08)
     fig.text(0.08, 0.96, "Out-of-Sample R² During Credit Stress and Normal Months",
              fontsize=13, fontweight="bold", va="top")
-    fig.text(0.08, 0.9, "Equal-weighted bond portfolio, R² against the historical mean. "
+    origins_text = f", forecast origins {period}" if period else ""
+    fig.text(0.08, 0.9, f"Equal-weighted bond portfolio, R² against the historical mean{origins_text}.\n"
                         "Each forecast is labeled by the flag at its origin month.",
              fontsize=10, style="italic", color="dimgray", va="top")
     for ax, split in zip(np.atleast_1d(axes), splits):
@@ -227,8 +230,9 @@ def plot_regime_r2(regime_table, path, column="EW"):
         ax.set_title(split, loc="left", fontsize=11, fontweight="bold")
         ax.grid(axis="y", alpha=0.3)
     np.atleast_1d(axes)[0].set_ylabel("R² out of sample (%)")
-    np.atleast_1d(axes)[0].legend(loc="lower left", bbox_to_anchor=(0, 1.08), ncol=len(models), frameon=False,
-                                  fontsize=9.5)
+    handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.075, 0.82), ncol=len(models), frameon=False,
+               fontsize=9.5)
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -282,7 +286,8 @@ def main():
     drop_one_table = r2_dropping_each_run(sample, label_origins(origins, crisis_dataset[MAIN_SPLIT]))
     save_table(drop_one_table, "crisis_regime_drop_one")
 
-    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png")
+    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png",
+                   period=f"{origins[0]:%Y-%m} to {origins[-1]:%Y-%m}")
 
     with pd.option_context("display.width", 200, "display.precision", 2):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")
