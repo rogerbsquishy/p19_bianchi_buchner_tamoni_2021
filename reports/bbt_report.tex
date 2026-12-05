@@ -48,10 +48,16 @@ bonds, so returns are realized through one year after the last origin.
 Out-of-sample forecasts start at the \OOSStart{} origin. Forward rates and
 excess returns come from the \citet{liu2021reconstructing} zero-coupon curve,
 as in the paper. The macro predictors are the FRED-MD panel of
-\citet{mccracken2016fred}. Because the St.\ Louis Fed blocks scripted
-downloads of the historical vintage, our panel is rebuilt series by series
-from FRED; it has \NMacroOurs{} series in \NMacroGroupsOurs{} groups against
-the paper's \NMacroPaper{} grouped series in eight groups.
+\citet{mccracken2016fred}. The FRED-MD vintage files cannot be obtained by
+script: the St.\ Louis Fed's file server rejects automated downloads. We
+therefore rebuild the panel series by series from FRED, and every result in
+this report uses the rebuilt panel. It has \NMacroOurs{} series in
+\NMacroGroupsOurs{} groups against the paper's \NMacroPaper{} grouped series
+in eight groups; the stock-market group and most orders and inventories
+series are not available on FRED with full history. We do not substitute a
+copy saved by hand: the pipeline must rebuild everything from scratch, which a
+hand-downloaded file breaks, and the 2019 vintage ends in early 2019, so it
+could not cover the extended sample through 2024 anyway.
 
 \begin{table}[H]
 \centering\small
@@ -116,6 +122,14 @@ its mean absolute gap to the published row over the six maturities is at most
 \ReplicationTolerance{} pp; the unit tests in
 \texttt{src/test\_replication\_vs\_paper.py} enforce this and list the rows
 that do not yet match.
+
+Each neural network is an ensemble. For every model we train \NNMC{}
+networks from different random seeds and average the \NNAvg{} with the lowest
+validation loss at each forecast origin; the paper trains 100 and averages 10.
+The smaller ensemble keeps training feasible (every network is re-estimated at
+each of the \NOrigins{} forecast origins of the paper sample, and the
+\NOriginsExt{} of the extended sample), and network $R^2_{OOS}$ moves by a few
+percentage points between training runs at this size.
 
 \begin{table}[H]
 \centering\small

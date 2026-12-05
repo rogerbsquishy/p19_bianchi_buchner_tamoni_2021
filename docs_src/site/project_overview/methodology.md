@@ -22,3 +22,10 @@ The pipeline is a `doit` task graph (`dodo.py`):
 Analysis settings (sample window, out-of-sample start, yield source, timing,
 ensemble size) are committed constants in `src/settings.py` and cannot be set
 from `.env`.
+
+**Network ensemble size.** For each network we train 20 networks from
+different random seeds and average the 5 with the lowest validation loss at
+each forecast origin (`nMC=20`, `nAvg=5`); the paper uses 100 and 10. The
+smaller ensemble keeps training feasible, and all committed forecasts (both
+timings of the paper sample and the extended sample) use it. Network R²OOS
+moves by a few percentage points between training runs at this size.
