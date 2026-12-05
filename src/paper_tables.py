@@ -113,6 +113,26 @@ TABLE6 = {
 
 # Figure 5 and Figure R1 models
 FIGURE5_MODEL = "Ensem1L_net"
+
+# What the paper says about each McCracken-Ng group in Figure 5 (Section 4.3,
+# comparing panels (c) and (d)): "all" = important at every maturity, "short" =
+# more important for the short end of the curve, "long" = more important for
+# the long end, None = not discussed. Quoted findings:
+#   "the variables pertaining to inflation, and money and credit are important
+#   independent of the maturity considered ... variables related to the stock
+#   and labor market are more important for the short-end of the yield curve,
+#   while variables pertaining to the categories output & income and orders &
+#   inventories become more relevant for the long-end of the curve."
+FIGURE5_PAPER_FINDINGS = {
+    "Output and income": "long",
+    "Labor market": "short",
+    "Housing": None,
+    "Consumption, orders, and inventories": "long",
+    "Money and credit": "all",
+    "Interest and exchange rates": None,
+    "Prices": "all",
+    "Stock market": "short",
+}
 FIGURE_R1_MODELS = {"fwd": "NN2L3_fwd", "macro": "Ensem1L_net"}
 
 

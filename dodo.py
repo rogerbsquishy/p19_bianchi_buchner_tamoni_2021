@@ -484,8 +484,14 @@ def task_variable_importance():
         yield {
             "name": f"figure5{suffix}",
             "actions": [f"python ./src/variable_importance.py {flag}"],
-            "targets": [OUTPUT_DIR / f"figure5_variable_importance{out}.png"],
-            "file_dep": ["./src/variable_importance.py",
+            "targets": [
+                OUTPUT_DIR / f"figure5_variable_importance{out}.png",
+                OUTPUT_DIR / f"figure5_variable_importance{out}.csv",
+                OUTPUT_DIR / f"figure5_paper_comparison{out}.csv",
+                OUTPUT_DIR / f"figure5_paper_comparison{out}.tex",
+            ],
+            "file_dep": ["./src/variable_importance.py", "./src/paper_tables.py",
+                         "./src/fred_md_metadata.py",
                          DATA_DIR / fdir / "Ensem1L_net.parquet"],
             "clean": True,
         }
@@ -533,6 +539,10 @@ OUTPUT_FILES = [
         "table6_sharpe_lookahead.csv",
         "figure_r1_sse.png",
         "figure5_variable_importance.png",
+        "figure5_variable_importance.csv",
+        "figure5_paper_comparison.csv",
+        "figure5_paper_comparison.tex",
+        "figure5_paper_comparison_lookahead.csv",
         "reconciliation_r2oos.csv",
         "reconciliation_r2oos.tex",
         "reconciliation_scatter.png",

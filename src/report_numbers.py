@@ -69,6 +69,18 @@ def numbers(output_dir=OUTPUT_DIR):
     by_group = imp.loc["group"]
     out["TopGroupTwo"] = str(by_group["xr2"].idxmax())
     out["TopGroupTen"] = str(by_group["xr10"].idxmax())
+    out["FigFiveNGroups"] = f"{len(by_group)}"
+    for suffix, name in (("", "Corr"), ("_lookahead", "Orig")):
+        comp = pd.read_csv(
+            output_dir / f"figure5_paper_comparison{suffix}.csv", index_col=0
+        )
+        checked = comp["agrees"].isin(["yes", "no"])
+        out[f"FigFiveNAgree{name}"] = f"{(comp['agrees'] == 'yes').sum()}"
+        out[f"FigFiveNChecked{name}"] = f"{checked.sum()}"
+    comp = pd.read_csv(output_dir / "figure5_paper_comparison.csv", index_col=0)
+    for group, tag in (("Prices", "Prices"), ("Money and credit", "Money")):
+        out[f"Rank{tag}Two"] = f"{int(comp.loc[group, 'rank 2y'])}"
+        out[f"Rank{tag}Ten"] = f"{int(comp.loc[group, 'rank 10y'])}"
 
     macro = pd.read_csv(output_dir / "data_summary_macro.csv", index_col=0)
     out["NMacroOurs"] = f"{int(macro.loc['Total', 'ours'])}"
