@@ -40,6 +40,10 @@ Outputs (``OUTPUT_DIR``):
   Clark-West p-value for every comparison, equal-weighted portfolio.
 - ``stress_regression.png``: gains against the null model, main comparisons
   and the sensitivity grid.
+
+With ``--BBT_SAMPLE=extended`` the module scores the extended sample's
+forecasts (origins through 2024-12) and every output file name ends in ``_ext``,
+so the paper-sample results are never overwritten.
 """
 
 from pathlib import Path
@@ -53,6 +57,7 @@ from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
+SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")  # "" for the paper sample, "_ext" for the extension
 BENCHMARK = "HistoricalMean"
 GRID_CHANGE_MONTHS = (1, 3, 6)
 GRID_QUANTILES = (0.85, 0.90, 0.95)
@@ -318,19 +323,19 @@ def save_table(table, name, float_format="%.2f", extra_note=""):
 
     Args:
         table (pd.DataFrame): Table to save.
-        name (str): File name without extension; also the key in ``TABLE_NOTES``.
+        name (str): File name without extension or sample suffix; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
         extra_note (str): Text added after the table's note.
 
     Returns:
         None
     """
-    table.to_csv(OUTPUT_DIR / f"{name}.csv")
+    table.to_csv(OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.csv")
     latex = table.to_latex(float_format=float_format, na_rep="")
     note = " ".join(part for part in (TABLE_NOTES.get(name, ""), extra_note) if part)
     if note:
         latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {note}}}\n"
-    (OUTPUT_DIR / f"{name}.tex").write_text(latex)
+    (OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.tex").write_text(latex)
 
 
 def main():
@@ -365,7 +370,7 @@ def main():
     save_table(ew_scores, "stress_regression_r2oos", extra_note=why_null)
     coefficients = coefficient_table(stress_models(), origins).xs("EW", level="column")
     save_table(coefficients.join(ew_scores["Clark-West p"]), "stress_regression_coefficients")
-    plot_stress_regression(scores, OUTPUT_DIR / "stress_regression.png")
+    plot_stress_regression(scores, OUTPUT_DIR / f"stress_regression{SAMPLE_SUFFIX}.png")
 
     with pd.option_context("display.width", 220, "display.precision", 3, "display.max_colwidth", 70):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months); "
