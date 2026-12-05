@@ -21,6 +21,7 @@ from calc_crisis_measure import (MIN_HISTORY_MONTHS,
                                  compute_safe_haven_score,
                                  find_flagged_runs,
                                  flag_large_increases,
+                                 grid_column_name,
                                  summarize_episodes,
                                  validate_flag)
 from settings import config
@@ -147,6 +148,14 @@ def test_validation_against_vix_and_recessions(crisis_dataset):
     assert flagged_vix > other_vix
     assert 0 <= checks["Share of flagged months in NBER recessions"] <= 1
     assert "2022 rate shock" in checks["Listed episodes outside recessions, flag on"]
+
+
+def test_grid_columns_include_the_main_rule(crisis_dataset):
+    for change_months in (1, 3, 6):
+        for quantile in (0.85, 0.90, 0.95):
+            assert grid_column_name(change_months, quantile) in crisis_dataset.columns
+    pd.testing.assert_series_equal(crisis_dataset[grid_column_name(3, 0.90)], crisis_dataset["credit_stress_flag"],
+                                   check_names=False)
 
 
 def test_robustness_series_start_where_expected(crisis_dataset):

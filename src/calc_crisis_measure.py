@@ -315,6 +315,9 @@ def build_crisis_dataset(crisis_series):
             - ``safe_haven_score``, ``safe_haven_regime``: the rolling
               correlation and whether it is below the cutoff.
             - ``nber_recession``: 1 in NBER recession months.
+            - ``credit_stress_flag_<m>m_q<qq>``: the main rule for every cell
+              of the sensitivity grid (``grid_column_name``), for the
+              robustness runs of #15.
             - ``available_at``: when the row is known (end of the month).
     """
     baa_treasury = crisis_series["BAA10YM"]
@@ -339,6 +342,8 @@ def build_crisis_dataset(crisis_series):
                             "safe_haven_regime": make_flag(safe_haven_score < SAFE_HAVEN_CUTOFF,
                                                            safe_haven_score.notna()),
                             "nber_recession": crisis_series["USREC"]})
+    for (change_months, quantile), flag in sensitivity_grid_rules(crisis_series).items():
+        dataset[grid_column_name(change_months, quantile)] = flag
     dataset["available_at"] = dataset.index
     first_month = dataset["baa_treasury_spread"].first_valid_index()
     return dataset.loc[first_month:]
@@ -379,6 +384,23 @@ def candidate_rules(crisis_series):
             f"VIX > {VIX_STRESS_LEVEL:g} (from 1990)": flag_above_level(vix, VIX_STRESS_LEVEL),
             "VIX > 25 (from 1990)": flag_above_level(vix, 25.0),
             "VIX level > 90% quantile (from 1990)": flag_high_levels(vix, 0.90)}
+
+
+def grid_column_name(change_months, quantile):
+    """
+    Name of the crisis-dataset column holding one cell of the sensitivity grid.
+
+    Args:
+        change_months (int): Months in the spread change.
+        quantile (float): Threshold quantile.
+
+    Returns:
+        str: Column name.
+
+    >>> grid_column_name(3, 0.90)
+    'credit_stress_flag_3m_q90'
+    """
+    return f"credit_stress_flag_{change_months}m_q{round(quantile * 100)}"
 
 
 def sensitivity_grid_rules(crisis_series, change_months_options=(1, 3, 6), quantile_options=(0.85, 0.90, 0.95)):
