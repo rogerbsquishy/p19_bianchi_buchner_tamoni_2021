@@ -277,8 +277,15 @@ the corrigendum describes.
    10-year bond, original timing: 4.16% vs. 4.19%), but the multivariate
    ("All") CERs are well below the paper under both timings.
 6. **Figure 5:** housing, labor, and interest rates dominate; the paper finds
-   prices and money/credit important at all maturities. The stock-market
-   group is missing from the rebuilt macro panel.
+   prices and money/credit important at all maturities. Checked with fixed
+   rules (`figure5_paper_comparison.csv`), our group ranking agrees with none
+   of the paper's statements we can test, under either timing, so the timing
+   correction is not the cause. The rebuilt macro panel (no stock-market
+   group, few orders and inventories series), the smaller ensemble, and the
+   input scaling for the gradients can contribute. The explanation is in the
+   report ("Which macro variables matter") and in section 5 of the tour
+   notebook on the ChartBook site.
+
 **Data and compute choices** (deliberate, not planned work):
 
 - **Macro data:** the FRED-MD vintage cannot be obtained by script, so every
