@@ -152,6 +152,12 @@ ANALYSIS_SETTINGS = {
     "BBT_NO_LOOKAHEAD": True,
     # Multiplier on the network targets (1 = percent returns, 0.01 = decimal)
     "BBT_NN_TARGET_SCALE": 1.0,
+    # Which sample window to run: "paper" (the replication, through 2017-12) or
+    # "extended" (the post-publication extension, see SAMPLES). "paper" is the
+    # default and its files keep their original names; the extension writes
+    # every file with an ``_ext`` suffix so that it never overwrites them.
+    # Select the extension with ``--BBT_SAMPLE=extended`` on the command line.
+    "BBT_SAMPLE": "paper",
     # Extension: credit-stress flag (issue #13). A month is flagged when the
     # change in the Baa-Treasury spread over the last CRISIS_CHANGE_MONTHS
     # months is above the CRISIS_THRESHOLD_QUANTILE quantile of every such
@@ -169,11 +175,38 @@ ANALYSIS_SETTINGS = {
     "SAFE_HAVEN_WINDOW_MONTHS": 36,
     "SAFE_HAVEN_CUTOFF": 0.0,
 }
+
+# Sample windows. ``end`` is the last forecast origin; with 12-month holding
+# periods the returns are realized 12 months later. ``suffix`` is appended to
+# every dataset, forecast, and output file name of that sample.
+#
+# The extension ends at 2024-12 because the Liu-Wu yields end in 2025-12, so
+# 2024-12 is the last origin whose 12-month return is observed. Macro series
+# that have gaps inside the window are dropped (see ``build_dataset``), so the
+# extended panel can have fewer series than the paper's: MZMSL, discontinued in
+# 2021-02, is dropped from the extension.
+SAMPLES = {
+    "paper": {"end": ANALYSIS_SETTINGS["BBT_SAMPLE_END"], "suffix": ""},
+    "extended": {"end": "2024-12", "suffix": "_ext"},
+}
+_sample = cli_vars.get("BBT_SAMPLE", ANALYSIS_SETTINGS["BBT_SAMPLE"])
+if _sample not in SAMPLES:
+    raise ValueError(
+        f"BBT_SAMPLE must be one of {sorted(SAMPLES)}, not {_sample!r}"
+    )
+# Derived from BBT_SAMPLE: the window end and the file-name suffix. They follow
+# the selected sample; an explicit ``--BBT_SAMPLE_END=...`` still wins.
+DERIVED_SETTINGS = {
+    "BBT_SAMPLE_END": SAMPLES[_sample]["end"],
+    "BBT_SAMPLE_SUFFIX": SAMPLES[_sample]["suffix"],
+}
+
 # Names that must never come from the environment. START_DATE and END_DATE are
 # the course template's names for a data window; this project's window is
 # BBT_SAMPLE_START / BBT_SAMPLE_END.
-NOT_FROM_ENV = set(ANALYSIS_SETTINGS) | {"START_DATE", "END_DATE"}
+NOT_FROM_ENV = set(ANALYSIS_SETTINGS) | set(DERIVED_SETTINGS) | {"START_DATE", "END_DATE"}
 defaults.update(ANALYSIS_SETTINGS)
+defaults.update(DERIVED_SETTINGS)
 
 
 ## File paths
