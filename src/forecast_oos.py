@@ -271,7 +271,8 @@ def main(model_names=None):
     unknown = set(model_names) - set(all_names) - set(stress) - set(NN_EXTRA_SPECS)
     if unknown:
         raise ValueError(
-            f"Unknown models {sorted(unknown)}. Choose from {all_names + list(stress)}"
+            f"Unknown models {sorted(unknown)}. Choose from "
+            f"{all_names + list(stress) + list(NN_EXTRA_SPECS)}"
         )
 
     from forecast_cache import restore

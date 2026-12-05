@@ -257,12 +257,31 @@ the corrigendum describes.
 
 **Known gaps** (to revisit):
 
-1. **Networks under the default timing** are about 10 pp below Tables R1/R2,
-   mostly at the 2- and 3-year maturities. The same networks match the
-   original paper under the look-ahead timing. One candidate is the units of
-   the targets (`BBT_NN_TARGET_SCALE`): training on decimal rather than percent
-   returns brought the yields-only networks within 3–6 pp of R1, but made the
-   1-layer hybrid much worse, so the default stays at percent.
+1. **Networks under the default timing** are about 10 pp below Tables R1/R2
+   (yields-only networks 8 pp on average, macro networks 12 pp). The same
+   networks match the original paper under the look-ahead timing. We explain
+   this gap rather than close it, because the team decided not to retrain at
+   the paper's size (#22). What the cached forecasts show:
+   - **It is short-maturity overfitting, not noise.** All ten yields-only
+     networks miss in the same direction with the same shape: 12–21 pp short at
+     2 years, shrinking to about zero at 10 years. Seed-to-seed noise at
+     `nMC=20` moves a row by a few pp in either direction, so the smaller
+     ensemble (20/5 instead of 100/10) can blur the rows but cannot produce a
+     shortfall that every network shares at every short maturity.
+   - **The rebuilt macro panel is not the main cause.** The yields-only
+     networks use no macro data and still miss. The panel (110 series in 7
+     groups instead of 128 in 8) may add to the larger gaps of the macro
+     networks with a forward-rate network (14–25 pp).
+   - **The leading candidate is the units of the targets**
+     (`BBT_NN_TARGET_SCALE`). With a fixed L1/L2 penalty grid, the units set
+     how hard the penalty bites, and the authors' code does not show which
+     units they used. Training on decimal rather than percent returns brought
+     the yields-only networks within 3–6 pp of R1. It made the 1-layer hybrid
+     much worse, though, so the default stays at percent.
+   - Under the look-ahead timing the same networks match Table 1/2, so the
+     shortfall appears only when the 11 most recent, not-yet-realized returns
+     leave the training window. Our guess is that those returns are what kept
+     the short-maturity forecasts from overfitting. We have not tested this.
 2. **Ridge with macro data** (Table 2): no penalty grid matches both papers;
    see `RidgeModel` in `src/bbt_models.py`.
 3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
@@ -298,10 +317,15 @@ papers' text and tables.
 |---|---|---|
 | "Fwd rates direct": the CP factor or the raw forward rates? | The raw forward rates. | In `ModelComparison_Rolling.py` the exogenous input of both networks is `Xexog`, "Forward Rates, TxN, N is number of forward rates", fed unchanged into the merge layer. The penalized regressions keep both versions as separate Table 2 rows ("using CP factor", "using fwd rates directly"). |
 | Group-ensemble architectures: original (3, 2, 1) vs. R2 | Group branches as in each table's row label: (1), (2, 1), and (3, 2, 1). The forward-rate subnetwork follows the timing setting: original 1/2/3 layers of 3 nodes, corrigendum 2 layers of 3 nodes. | The authors' code has only the 1-layer ensemble (`archi = [1]`), so the deeper architectures cannot be checked against it. R2 has no 3-layer ensemble row, so `Ensem3L_net` is compared with the original Table 2 only. |
-| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11), outside the default model list. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
+| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11, as recorded in #7), outside the default model list. Still to check against the original paper: whether the row uses lags 0–11, which would include the current forward rates. If so, change `lags=range(1, 12)` to `range(0, 12)` in `NN_EXTRA_SPECS`. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
 | Timing rule | Train only on targets realized by the forecast origin. | Corrigendum; see "Timing" above and `forecast_schedule()` in `src/forecast_oos.py`. |
 
-### Compute plan: full retrain at the paper's ensemble size
+### Reference: cost of a retrain at the paper's ensemble size
+
+The team decided not to retrain at the paper's `nMC=100`, `nAvg=10` (#22). The
+committed forecasts and the reported results use `nMC=20`, `nAvg=5`. The
+numbers below record what a paper-size retrain would cost, in case someone
+wants it later.
 
 Measured on a 20-core Windows laptop (paper sample, 348 origins, 8
 hyperparameter searches):
@@ -322,22 +346,20 @@ hyperparameter searches):
 | Paper size, both timings | 2 × 21 × 100 | 400–500 | 20–26 h |
 | Paper size, extension too (432 origins, about +25%) | | 650–750 | 30–40 h |
 
-At paper size this is a cluster job: use the SLURM arrays in `slurm/` with
-`--BBT_NN_NMC=100 --BBT_NN_NAVG=10`. One network at paper size is about 11
-core-hours, so a 20-core task finishes it in well under an hour of wall time,
-far inside the 36-hour limit. Then
-refresh the cache (`python src/forecast_cache.py save`, for each timing) and
-remove the `_NN_SMALL` misses in `src/test_replication_vs_paper.py` that
-pass. The team still has to decide who runs it and on which allocation.
+One network at paper size is about 11 core-hours, so on a 20-core cluster
+node it finishes in under an hour of wall time. The arrays in `slurm/` would
+need editing first: `slurm/forecast_one_model.sh` hard-codes
+`--BBT_SAMPLE=extended --BBT_NN_NMC=20 --BBT_NN_NAVG=5`. Change those flags
+(and drop `--BBT_SAMPLE=extended` for the paper sample, adding
+`--BBT_NO_LOOKAHEAD=False` for the original timing). Then refresh the cache
+(`python src/forecast_cache.py save`, for each timing) and remove the
+`_NN_SMALL` misses in `src/test_replication_vs_paper.py` that pass.
 
-Still open (needs a person, not code):
+Still open (needs a person, not code). The FRED-MD vintage is no longer open: the team decided to keep the FRED rebuild (#22).
 
 - **Redistribution of the authors' code.** `ProvidedReplicationCode/` is
   committed. Confirm we may keep it in a public repository; if not, remove it
   and link to the source instead.
-- **FRED-MD vintage.** Someone must download the 2019-01 or 2019-02 vintage by
-  hand (scripted downloads get 403) and save it as `data_manual/fred_md.csv`;
-  see gap 8 above.
 
 ## Quick Start
 
