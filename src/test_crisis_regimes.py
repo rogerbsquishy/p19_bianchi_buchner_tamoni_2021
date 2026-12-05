@@ -174,3 +174,25 @@ def test_real_sample_lines_up_with_the_flag():
     assert labels.notna().all()
     # The same counts as the #13 comparison table for 1989-2017
     assert int(labels.sum()) == 32
+
+
+def test_real_extended_sample_lines_up_with_the_flag():
+    crisis_path = DATA_DIR / "crisis_measure.parquet"
+    forecast_dir = DATA_DIR / "oos_forecasts_ext"
+    returns_path = DATA_DIR / "bbt_excess_returns_ext.parquet"
+    if not crisis_path.exists() or not returns_path.exists() or not (forecast_dir / f"{BENCHMARK}.parquet").exists():
+        pytest.skip("the extended dataset or its restored forecasts are missing (run doit first)")
+    from evaluate_oos import add_combinations, load_forecasts
+
+    forecasts = add_combinations(load_forecasts(forecast_dir), forecast_dir)
+    if not all(name in forecasts for name in MODELS.values()):
+        pytest.skip("not every network of the extended sample is restored (run doit first)")
+    sample = build_common_sample(forecasts, pd.read_parquet(returns_path), MODELS)
+    origins = sample["realized"].index
+    assert (origins[0], origins[-1]) == (pd.Timestamp("1989-01-31"), pd.Timestamp("2024-12-31"))
+    assert len(origins) == 432
+
+    labels = label_origins(origins, pd.read_parquet(crisis_path)[MAIN_SPLIT])
+    assert labels.notna().all()
+    # The same flagged months as Test 2 on the extended sample (#15)
+    assert int(labels.sum()) == 38

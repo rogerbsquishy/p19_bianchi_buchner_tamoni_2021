@@ -34,6 +34,13 @@ Outputs (``OUTPUT_DIR``):
   stress months, dropping one stress run at a time.
 - ``crisis_regime_r2oos.png``: equal-weighted portfolio R2OOS by regime for
   each split.
+
+With ``--BBT_SAMPLE=extended`` it splits the extended sample's forecasts
+(origins through 2024-12, from the committed extension cache) and every output
+file name ends in ``_ext``, so the paper-sample results are never overwritten:
+
+    python src/calc_crisis_regimes.py                         # 1989-2017
+    python src/calc_crisis_regimes.py --BBT_SAMPLE=extended   # 1989-2024
 """
 
 from pathlib import Path
@@ -47,6 +54,7 @@ from settings import config
 
 DATA_DIR = Path(config("DATA_DIR"))
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
+SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")  # "" for the paper sample, "_ext" for the extension
 
 # Pre-registered models (cached forecast names) and the benchmark R2OOS is measured against
 MODELS = {"NN combination": "NNavgEW_macro",  # corrigendum Table R2, equal weight across all networks
@@ -231,17 +239,17 @@ def save_table(table, name, float_format="%.2f"):
 
     Args:
         table (pd.DataFrame): Table to save.
-        name (str): File name without extension; also the key in ``TABLE_NOTES``.
+        name (str): File name without extension or sample suffix; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
 
     Returns:
         None
     """
-    table.to_csv(OUTPUT_DIR / f"{name}.csv")
+    table.to_csv(OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.csv")
     latex = table.to_latex(float_format=float_format, na_rep="")
     if name in TABLE_NOTES:
         latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
-    (OUTPUT_DIR / f"{name}.tex").write_text(latex)
+    (OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.tex").write_text(latex)
 
 
 def main():
@@ -274,7 +282,7 @@ def main():
     drop_one_table = r2_dropping_each_run(sample, label_origins(origins, crisis_dataset[MAIN_SPLIT]))
     save_table(drop_one_table, "crisis_regime_drop_one")
 
-    plot_regime_r2(regime_table, OUTPUT_DIR / "crisis_regime_r2oos.png")
+    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png")
 
     with pd.option_context("display.width", 200, "display.precision", 2):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")
