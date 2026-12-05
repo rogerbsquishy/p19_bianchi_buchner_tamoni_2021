@@ -408,3 +408,34 @@ def test_realized_returns_are_kept_per_sample(tmp_path):
     save_realized(extended, tmp_path, suffix="_ext")
     pd.testing.assert_frame_equal(load_realized(tmp_path, suffix=""), paper, check_freq=False)
     pd.testing.assert_frame_equal(load_realized(tmp_path, suffix="_ext"), extended, check_freq=False)
+
+
+def test_lagged_input_network_uses_only_past_forwards():
+    """The original Table 1 lagged-input network runs, stays out of the default
+    model list, and its forecast at an origin ignores the forward rates at that
+    origin (its inputs are lags 1 to 11)."""
+    pytest.importorskip("torch")
+    from bbt_nn import NN_EXTRA_SPECS, NN_FWD_MODELS, NN_SPECS, run_seed_path
+
+    name = "NN1L7lag_fwd"
+    assert name in NN_EXTRA_SPECS and name not in NN_SPECS
+    assert name not in NN_FWD_MODELS  # not in the forecast combinations
+    assert NN_EXTRA_SPECS[name].lags == tuple(range(1, 12))
+
+    Xm, Xf, Y = _synthetic_predictive_data(T=120)
+    origins = np.array([110, 111])
+    ends = origins - 11
+    refit = np.array([True, False])
+    grid = {"dropout": [0.1], "l1l2": [0.001]}
+    preds, losses, grads = run_seed_path(
+        name, 0, Xm, Xf, Y, origins, ends, refit, param_grid=grid
+    )
+    assert preds.shape == (2, Y.shape[1]) and np.all(np.isfinite(preds))
+    assert np.all(np.isfinite(losses)) and grads is None
+
+    Xf_changed = Xf.copy()
+    Xf_changed[origins] += 5.0  # change only the forward rates at the origins
+    preds_changed, _, _ = run_seed_path(
+        name, 0, Xm, Xf_changed, Y, origins, ends, refit, param_grid=grid
+    )
+    np.testing.assert_allclose(preds_changed[0], preds[0])

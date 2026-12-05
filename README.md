@@ -267,6 +267,11 @@ the corrigendum describes.
    see `RidgeModel` in `src/bbt_models.py`.
 3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
    and **trees under the look-ahead timing** (10–20 pp below Tables 1/2).
+   scikit-learn's untuned default booster comes close to the R1 row but is
+   18–27 pp worse on the macro row, where our validation-tuned booster matches
+   within 3–8 pp. We keep one tuned implementation for both tables rather than
+   a different booster per table; see `GradientBoosting` in
+   `src/bbt_models.py`.
 4. **PLS with 8 components** under the look-ahead timing (gap 39 pp).
 5. **Table 5:** the univariate CERs are close (e.g. group-ensemble network,
    10-year bond, original timing: 4.16% vs. 4.19%), but the multivariate
@@ -279,6 +284,60 @@ the corrigendum describes.
 8. **FRED-MD vintage:** results use the FRED rebuild. Rerun with the 2019
    vintage in `data_manual/fred_md.csv` (and `BBT_RETRAIN=True`), then refresh
    the cache.
+
+### Specification decisions
+
+Open questions from the paper, the corrigendum, and the authors' code
+(`ProvidedReplicationCode/`), and how we settled them. The authors' code
+contains only three models: the elastic net with forward rates
+(`ElasticNet_Exog_Plain`), the 32-16-8 hybrid network (`NN3LayerExog`), and the
+1-layer group ensemble (`NN1LayerEnsemExog`). Everything else follows the
+papers' text and tables.
+
+| Question | Decision | Basis |
+|---|---|---|
+| "Fwd rates direct": the CP factor or the raw forward rates? | The raw forward rates. | In `ModelComparison_Rolling.py` the exogenous input of both networks is `Xexog`, "Forward Rates, TxN, N is number of forward rates", fed unchanged into the merge layer. The penalized regressions keep both versions as separate Table 2 rows ("using CP factor", "using fwd rates directly"). |
+| Group-ensemble architectures: original (3, 2, 1) vs. R2 | Group branches as in each table's row label: (1), (2, 1), and (3, 2, 1). The forward-rate subnetwork follows the timing setting: original 1/2/3 layers of 3 nodes, corrigendum 2 layers of 3 nodes. | The authors' code has only the 1-layer ensemble (`archi = [1]`), so the deeper architectures cannot be checked against it. R2 has no 3-layer ensemble row, so `Ensem3L_net` is compared with the original Table 2 only. |
+| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11), outside the default model list. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
+| Timing rule | Train only on targets realized by the forecast origin. | Corrigendum; see "Timing" above and `forecast_schedule()` in `src/forecast_oos.py`. |
+
+### Compute plan: full retrain at the paper's ensemble size
+
+Measured on a 20-core Windows laptop (paper sample, 348 origins, 8
+hyperparameter searches):
+
+- One seed of one network over all origins takes roughly 2–11 minutes
+  (median about 6.5). The grid search costs 2–14 s per refit month and each
+  warm-started month about 1 s, so the 340 warm-started months dominate. The
+  3-layer group ensemble and the 5-4-3 network are the slowest.
+- A full model is `nMC` such seeds, run in parallel, one per core. For
+  example, `NN1L7lag_fwd` with `nMC=20` took 536 s of wall time on 20 cores.
+  On RCC Midway, `NN1L3_fwd` took 235 s on 20 cores for the 432-origin
+  extension.
+
+| Run | Seed-runs | Core-hours (approx.) | Wall time on 20 cores |
+|---|---|---|---|
+| Cache as committed (`nMC=20`), one timing | 21 × 20 | 40–50 | 2–3 h |
+| Paper size (`nMC=100`, `nAvg=10`), one timing | 21 × 100 | 200–250 | 10–13 h |
+| Paper size, both timings | 2 × 21 × 100 | 400–500 | 20–26 h |
+| Paper size, extension too (432 origins, about +25%) | | 650–750 | 30–40 h |
+
+At paper size this is a cluster job: use the SLURM arrays in `slurm/` with
+`--BBT_NN_NMC=100 --BBT_NN_NAVG=10`. One network at paper size is about 11
+core-hours, so a 20-core task finishes it in well under an hour of wall time,
+far inside the 36-hour limit. Then
+refresh the cache (`python src/forecast_cache.py save`, for each timing) and
+remove the `_NN_SMALL` misses in `src/test_replication_vs_paper.py` that
+pass. The team still has to decide who runs it and on which allocation.
+
+Still open (needs a person, not code):
+
+- **Redistribution of the authors' code.** `ProvidedReplicationCode/` is
+  committed. Confirm we may keep it in a public repository; if not, remove it
+  and link to the source instead.
+- **FRED-MD vintage.** Someone must download the 2019-01 or 2019-02 vintage by
+  hand (scripted downloads get 403) and save it as `data_manual/fred_md.csv`;
+  see gap 8 above.
 
 ## Quick Start
 

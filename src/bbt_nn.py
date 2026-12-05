@@ -16,6 +16,11 @@ extended to every network row of Tables 1/R1 and 2/R2:
   macro group, merged with the forward rates (direct) or with a forward-rate
   network (net) at the output layer (``NN1LayerEnsemExog`` in the provided
   code is the 1-layer, direct case).
+- Lagged inputs (``NN_EXTRA_SPECS``): the original Table 1's yields-only
+  network with 1 layer of 7 nodes whose inputs are the forward rates at
+  lags 1 to 11. The corrigendum drops this row, so it is not part of the
+  default model list (``NN_SPECS``) and runs only when named, e.g.
+  ``python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False``.
 
 The forward-rate subnetwork differs between the two papers: the original
 uses 1 layer of 3 nodes for the hybrids and the 1-layer ensemble, 2 layers
@@ -282,7 +287,15 @@ class NNSpec:
     """
 
     def __init__(
-        self, name, kind, archi, lr, exog_archi=None, importance=False, label=None
+        self,
+        name,
+        kind,
+        archi,
+        lr,
+        exog_archi=None,
+        importance=False,
+        label=None,
+        lags=None,
     ):
         self.name = name
         self.kind = kind
@@ -291,6 +304,9 @@ class NNSpec:
         self.exog_archi_pair = exog_archi
         self.importance = importance
         self.label = label or name
+        # Forward-rate lags used as inputs (yields-only networks); None uses
+        # the forward rates at the origin only
+        self.lags = tuple(lags) if lags else None
 
     @property
     def uses_macro(self):
@@ -311,7 +327,8 @@ class NNSpec:
                 group_sizes, n_fwd, n_out, self.archi, dropout, l1l2, exog_archi
             )
         if self.kind == "fwd":
-            return ExogNet(n_fwd, 0, n_out, self.archi, dropout, l1l2)
+            n_in = n_fwd * len(self.lags) if self.lags else n_fwd
+            return ExogNet(n_in, 0, n_out, self.archi, dropout, l1l2)
         raise ValueError(self.kind)
 
 
@@ -378,6 +395,40 @@ NN_SPECS = _make_specs()
 NN_FWD_MODELS = [n for n, s in NN_SPECS.items() if not s.uses_macro]
 NN_MACRO_MODELS = [n for n, s in NN_SPECS.items() if s.uses_macro]
 
+# Networks outside the default model list: not trained by ``doit``, not in the
+# forecast combinations, and run only when named on the command line.
+# NN1L7lag_fwd is the original Table 1's lagged-input network (1 layer, 7
+# nodes, forward rates at lags 1 to 11, as recorded in issues #2 and #7). The
+# corrigendum drops it.
+NN_EXTRA_SPECS = {
+    s.name: s
+    for s in [NNSpec("NN1L7lag_fwd", "fwd", (7,), lr=0.01, lags=range(1, 12))]
+}
+ALL_NN_SPECS = {**NN_SPECS, **NN_EXTRA_SPECS}
+
+
+def lagged_inputs(X, lags):
+    """Stack ``X`` at each lag: row ``t`` holds ``X[t - lag]`` for every lag.
+
+    Rows without enough history are NaN.
+
+    >>> X = np.arange(4.0).reshape(-1, 1)
+    >>> lagged_inputs(X, [1, 2])
+    array([[nan, nan],
+           [ 0., nan],
+           [ 1.,  0.],
+           [ 2.,  1.]])
+    """
+    X = np.asarray(X, dtype=float)
+    out = np.full((X.shape[0], X.shape[1] * len(lags)), np.nan)
+    for k, lag in enumerate(lags):
+        cols = slice(k * X.shape[1], (k + 1) * X.shape[1])
+        if lag == 0:
+            out[:, cols] = X
+        else:
+            out[lag:, cols] = X[:-lag]
+    return out
+
 
 def _scale(train, test):
     scaler = MinMaxScaler(feature_range=(-1, 1)).fit(train)
@@ -417,9 +468,15 @@ def run_seed_path(
         ``importance=True``.
     """
     torch.set_num_threads(1)
-    spec = NN_SPECS[spec_name]
+    spec = ALL_NN_SPECS[spec_name]
     if group_order is not None and spec.kind == "ensemble":
         Xm = Xm[:, group_order]
+    # Lagged-input networks: replace the forward rates with their lags and
+    # start every training window at the first row with full history
+    first = 0
+    if spec.lags:
+        Xf = lagged_inputs(Xf, spec.lags)
+        first = max(spec.lags)
     M = Y.shape[1]
     preds = np.full((len(origins), M), np.nan)
     val_losses = np.full(len(origins), np.nan)
@@ -427,18 +484,18 @@ def run_seed_path(
     base_state, base_params = None, None
 
     for j, (i, end, refit) in enumerate(zip(origins, train_ends, refit_flags)):
-        xf_tr, xf_te = _scale(Xf[:end], Xf[i])
+        xf_tr, xf_te = _scale(Xf[first:end], Xf[i])
         if spec.uses_macro:
-            xm_tr, xm_te = _scale(Xm[:end], Xm[i])
+            xm_tr, xm_te = _scale(Xm[first:end], Xm[i])
             main_tr, main_te, ex_tr, ex_te = xm_tr, xm_te, xf_tr, xf_te
         else:
             main_tr, main_te, ex_tr, ex_te = xf_tr, xf_te, None, None
-        y_tr = Y[:end] * TARGET_SCALE
+        y_tr = Y[first:end] * TARGET_SCALE
 
         def build(params):
             return spec.build(
                 Xm.shape[1] if spec.uses_macro else 0,
-                Xf.shape[1],
+                Xf.shape[1] // len(spec.lags) if spec.lags else Xf.shape[1],
                 M,
                 group_sizes,
                 params["dropout"],
