@@ -158,6 +158,22 @@ ANALYSIS_SETTINGS = {
     # every file with an ``_ext`` suffix so that it never overwrites them.
     # Select the extension with ``--BBT_SAMPLE=extended`` on the command line.
     "BBT_SAMPLE": "paper",
+    # Extension: credit-stress flag (issue #13). A month is flagged when the
+    # change in the Baa-Treasury spread over the last CRISIS_CHANGE_MONTHS
+    # months is above the CRISIS_THRESHOLD_QUANTILE quantile of every such
+    # change up to that month. No flag is given until CRISIS_MIN_HISTORY_MONTHS
+    # changes exist. Fixed before running #14 and #15; see
+    # docs_src/CRISIS_PREREG.md.
+    "CRISIS_CHANGE_MONTHS": 3,
+    "CRISIS_THRESHOLD_QUANTILE": 0.90,
+    "CRISIS_MIN_HISTORY_MONTHS": 120,
+    # Robustness splits for Test 1 (#14), from 1990: months with VIX above
+    # CRISIS_VIX_LEVEL, and the safe-haven score (rolling correlation of
+    # monthly changes in VIX and the 10-year yield). A month is in the
+    # safe-haven regime when the score is below SAFE_HAVEN_CUTOFF.
+    "CRISIS_VIX_LEVEL": 30.0,
+    "SAFE_HAVEN_WINDOW_MONTHS": 36,
+    "SAFE_HAVEN_CUTOFF": 0.0,
 }
 
 # Sample windows. ``end`` is the last forecast origin; with 12-month holding

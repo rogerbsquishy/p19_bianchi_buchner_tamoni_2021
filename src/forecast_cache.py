@@ -13,6 +13,9 @@ repository ships them in ``data_manual/forecasts/``:
                                     # for Ensem1L_net, the Figure 5 gradients
         oos_forecasts_lookahead/    # original paper's timing
         oos_forecasts_ext/          # extended sample (--BBT_SAMPLE=extended)
+        realized_excess_returns.parquet  # realized returns the cache is
+                                    # evaluated against (see below)
+        realized_excess_returns_ext.parquet  # the same for the extended sample
 
 ``forecast_oos.py`` restores a model from the cache instead of estimating it
 when all of these hold:
@@ -23,6 +26,11 @@ when all of these hold:
   ``BBT_SAMPLE_END``, ``BBT_OOS_START``, ``BBT_YIELD_SOURCE``,
   ``BBT_HYPER_FREQ``). For example, changing ``BBT_SAMPLE_END`` for the 2026
   extension retrains instead of reusing stale forecasts.
+
+The realized excess returns are stored with the forecasts so that the
+replication tests (``test_replication_vs_paper.py``) are self-contained: they
+need no download, and a later revision of the published Liu-Wu file cannot
+change their outcome. ``save`` refreshes them from the local dataset.
 
 To refresh the cache after a new run (e.g. with the full ``nMC=100``):
 
@@ -60,6 +68,18 @@ KEY_SETTINGS = (
 # Arrays kept from the full ``<model>_members.npz`` (member-level forecasts
 # are dropped to keep the repository small)
 KEPT_ARRAYS = ("origins", "agg_val_loss", "grads", "series", "n_mc", "n_avg")
+SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")  # "" for the paper, "_ext" for the extension
+
+
+def realized_file(suffix=SAMPLE_SUFFIX):
+    """File name of the realized returns for a sample (``suffix`` as in ``SAMPLES``).
+
+    >>> realized_file("")
+    'realized_excess_returns.parquet'
+    >>> realized_file("_ext")
+    'realized_excess_returns_ext.parquet'
+    """
+    return f"realized_excess_returns{suffix}.parquet"
 
 
 def current_settings():
@@ -166,6 +186,22 @@ def save(forecast_dir, run_info, settings=None, root=CACHE_ROOT, series=None):
     return manifest
 
 
+def save_realized(realized, root=CACHE_ROOT, suffix=SAMPLE_SUFFIX):
+    """Store the realized excess returns the cached forecasts are tested on.
+
+    Each sample has its own file, so saving the extension never overwrites the
+    paper's returns.
+    """
+    Path(root).mkdir(parents=True, exist_ok=True)
+    realized.to_parquet(Path(root) / realized_file(suffix))
+
+
+def load_realized(root=CACHE_ROOT, suffix=SAMPLE_SUFFIX):
+    """Realized excess returns stored with the cache, or None if absent."""
+    path = Path(root) / realized_file(suffix)
+    return pd.read_parquet(path) if path.exists() else None
+
+
 def main(argv):
     from forecast_oos import FORECAST_DIR, NN_NAVG, NN_NMC, NO_LOOKAHEAD
     from pull_fred_md import load_fred_md
@@ -187,6 +223,9 @@ def main(argv):
         "n_macro_series": len(macro_cols),
     }
     m = save(FORECAST_DIR, run_info, series=list(macro_cols))
+    save_realized(
+        pd.read_parquet(Path(config("DATA_DIR")) / DATASET_FILES["excess_returns"])
+    )
     print(f"Cached {len(m['models'])} models in {cache_dir(FORECAST_DIR)}")
 
 

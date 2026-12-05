@@ -8,6 +8,7 @@
 \usepackage{booktabs}
 \usepackage{multirow}
 \usepackage{graphicx}
+\usepackage{adjustbox}
 \usepackage{caption}
 \usepackage{float}
 \usepackage[authoryear,round]{natbib}
@@ -83,7 +84,7 @@ but most consumption, orders, and inventories series start only in the early
 
 Before any model is estimated, the pipeline checks the data against an
 independent source, against identities, and for plausibility and coverage
-(\texttt{src/validate_data.py}). Tolerances were fixed before looking at the
+(\texttt{src/validate\_data.py}). Tolerances were fixed before looking at the
 results. A failed \emph{stop} check halts the pipeline; a \emph{flag} only
 warns. All \NValidationStopPassed{} of \NValidationStop{} stop checks pass, and
 there are \NValidationFlags{} flags, both about the size of the macro panel.
@@ -167,7 +168,8 @@ the corrigendum within \ReplicationTolerance{} pp under its timing, and
 original timing; the misses are concentrated in the networks under the
 corrigendum timing and in ridge regressions with macro data.}
 \label{tab:rec}
-\resizebox{!}{0.85\textheight}{\input{\outdir/reconciliation_r2oos.tex}}
+% Scale to fit both the text width and most of the page height
+\adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/reconciliation_r2oos.tex}}
 \end{table}
 
 \begin{figure}[H]
