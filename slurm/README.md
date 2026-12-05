@@ -2,7 +2,7 @@
 
 The extension (`--BBT_SAMPLE=extended`, forecast origins 1989-01 to 2024-12)
 re-estimates 47 models. The 21 neural networks dominate: each is 20 seeds
-re-trained at all 432 origins. That is days on a laptop, so it runs here as two
+re-trained at all 432 origins. That is slow on a laptop, so it runs here as two
 SLURM job arrays, one task per model, following the course's job-array pattern
 (`SLURM_ARRAY_TASK_ID` picks a line of a task file).
 
@@ -26,18 +26,24 @@ the command and adjust.
 
 ## 1. On your laptop: build the dataset and copy the project up
 
-```powershell
-python src/build_bbt_dataset.py --BBT_SAMPLE=extended   # writes _data/bbt_*_ext.parquet
+These laptop steps are written for Windows **cmd**. (In PowerShell, replace the
+`^` line continuations with backticks; in Git Bash, with `\`.) Run them from the
+project root.
+
+```bat
+python src/build_bbt_dataset.py --BBT_SAMPLE=extended   :: writes _data/bbt_*_ext.parquet
 ```
 
 Use your own CNetID. *Check* the login host in the RCC docs. `/scratch` is
-visible from both login and compute nodes (home may not be):
+visible from both login and compute nodes (home may not be). Each `ssh`/`scp`
+asks you to log in again (Windows' built-in OpenSSH cannot reuse a connection),
+so the file copy is one `scp` call:
 
-```powershell
+```bat
 ssh <cnetid>@midway3.rcc.uchicago.edu "mkdir -p /scratch/midway3/<cnetid>/bbt_ext/_data"
 scp -r src slurm <cnetid>@midway3.rcc.uchicago.edu:/scratch/midway3/<cnetid>/bbt_ext/
-scp _data/bbt_forward_rates_ext.parquet _data/bbt_macro_ext.parquet `
-    _data/bbt_excess_returns_ext.parquet _data/bbt_macro_groups_ext.parquet `
+scp _data/bbt_forward_rates_ext.parquet _data/bbt_macro_ext.parquet ^
+    _data/bbt_excess_returns_ext.parquet _data/bbt_macro_groups_ext.parquet ^
     <cnetid>@midway3.rcc.uchicago.edu:/scratch/midway3/<cnetid>/bbt_ext/_data/
 ```
 
@@ -46,15 +52,25 @@ copying back.
 
 ## 2. On a login node: build the Python environment (needs internet)
 
+Everything from here to the end of section 3 runs on the cluster, in bash. From
+your laptop, log in first (this is the one command you type in cmd):
+
+```bat
+ssh <cnetid>@midway3.rcc.uchicago.edu
+```
+
+Once the prompt changes to Midway's, type the commands below one block at a
+time. `exit` returns you to your laptop.
+
 ```bash
 cd /scratch/midway3/$USER/bbt_ext
-module avail python                  # check the module name and Python version
-module load python
+module avail python                  # list the Python modules
+module load python/3.11.9            # not 3.13: the pinned numpy/scipy have no 3.13 builds
 python3 -m venv .venv
 source .venv/bin/activate
 # The versions of environment.yml; torch is the CPU build
 pip install numpy==1.26.4 pandas==2.2.3 scipy==1.12.0 scikit-learn==1.5.2 \
-    joblib pyarrow python-decouple
+    joblib "pyarrow==18.1.0" python-decouple   # newer pyarrow needs NumPy 2
 pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
@@ -63,7 +79,7 @@ Check that the environment works, on a compute node, not the login node:
 ```bash
 sinteractive --account=finm32800 --partition=caslake --cpus-per-task=2 --time=00:10:00
 cd /scratch/midway3/$USER/bbt_ext && source .venv/bin/activate
-python -c "import sys; sys.path.insert(0,'src'); import torch, bbt_nn, forecast_oos; print('ok')"
+python -c "import sys; sys.path.insert(0,'src'); import pyarrow.parquet, torch, bbt_nn, forecast_oos; print('ok')"
 exit
 ```
 
@@ -73,14 +89,16 @@ exit
 cd /scratch/midway3/$USER/bbt_ext
 mkdir -p slurm/logs
 
-# Pilot: 10 minutes on task 1. It will TIME OUT, which is expected. The log
-# should show "432 forecast origins 1989-01 to 2024-12; 109 macro series".
+# Pilot: task 1 with a 10-minute limit. The log should show "432 forecast
+# origins 1989-01 to 2024-12; 109 macro series". NN1L3_fwd (the smallest
+# network) finished in 235 s in the first run, so the pilot is a real run and
+# its output is kept; heavier networks may still time out at 10 minutes.
 sbatch --array=1 --time=00:10:00 slurm/forecast_nn.sbatch
-cat slurm/logs/bbt-nn-ext_*_1.out
+cat slurm/logs/bbt-nn-ext_<jobid>_1.out
 ```
 
-If that looks right, run task 1 for real to learn how long a network takes
-(look at `Elapsed` in `sacct`), then submit the rest:
+If that looks right (and `rcchelp balance` shows enough units), submit
+everything; task 1 skips itself if its output exists:
 
 ```bash
 sbatch slurm/forecast_nn.sbatch        # 21 networks, 20 cores each, 7 at a time
@@ -111,7 +129,9 @@ for the project. If it is not, change `--account` in both `.sbatch` files.
 
 ## 4. Copy the results back and commit them to the cache
 
-```powershell
+On your laptop, in cmd, from the project root:
+
+```bat
 scp -r <cnetid>@midway3.rcc.uchicago.edu:/scratch/midway3/<cnetid>/bbt_ext/_data/oos_forecasts_ext _data/
 python src/forecast_cache.py save --BBT_SAMPLE=extended --BBT_NN_NMC=20 --BBT_NN_NAVG=5
 git add data_manual/forecasts/oos_forecasts_ext
