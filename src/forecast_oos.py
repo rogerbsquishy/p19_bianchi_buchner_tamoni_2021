@@ -23,6 +23,10 @@ Usage
     python src/forecast_oos.py                       # all models
     python src/forecast_oos.py --models ElasticNet_macro_fwd NN3L_macro_direct
     python src/forecast_oos.py --BBT_NN_NMC=8 --BBT_NN_NAVG=4  # quicker NNs
+    python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False
+
+Models in ``bbt_nn.NN_EXTRA_SPECS`` (the original Table 1's lagged-input
+network) are not in the default list and run only when named.
 
 Cached forecasts
 ----------------
@@ -258,14 +262,17 @@ def main(model_names=None):
         f"no_lookahead={NO_LOOKAHEAD}"
     )
 
+    from bbt_nn import NN_EXTRA_SPECS
+
     sk = sklearn_models()
     stress = stress_models()
     all_names = list(sk) + nn_model_names()
     model_names = model_names or all_names
-    unknown = set(model_names) - set(all_names) - set(stress)
+    unknown = set(model_names) - set(all_names) - set(stress) - set(NN_EXTRA_SPECS)
     if unknown:
         raise ValueError(
-            f"Unknown models {sorted(unknown)}. Choose from {all_names + list(stress)}"
+            f"Unknown models {sorted(unknown)}. Choose from "
+            f"{all_names + list(stress) + list(NN_EXTRA_SPECS)}"
         )
 
     from forecast_cache import restore
