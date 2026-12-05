@@ -286,10 +286,10 @@ contribute:
   original training window. Under that timing our ranking agrees with
   \FigFiveNAgreeOrig{} of \FigFiveNCheckedOrig{} findings, so the corrected
   window does not explain the difference.
-\item \emph{Ensemble size.} Our gradients average the best networks of a
-  smaller ensemble than the paper's 10 of 100 (see \texttt{src/settings.py}).
-  Gradient rankings of small ensembles can be noisy, especially for groups
-  whose shares are close.
+\item \emph{Ensemble size.} Our gradients average the \NNAvg{} best of
+  \NNMC{} networks at each origin; the paper averages 10 of 100. Gradient
+  rankings of small ensembles can be noisy, especially for groups whose
+  shares are close.
 \item \emph{Scaling of the gradients.} We take gradients with respect to the
   inputs after scaling them to $[-1,1]$, so a series with a few extreme months
   (for example, many price series in 1974 and 2008) has its typical variation squeezed
