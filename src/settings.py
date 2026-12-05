@@ -152,6 +152,22 @@ ANALYSIS_SETTINGS = {
     "BBT_NO_LOOKAHEAD": True,
     # Multiplier on the network targets (1 = percent returns, 0.01 = decimal)
     "BBT_NN_TARGET_SCALE": 1.0,
+    # Extension: credit-stress flag (issue #13). A month is flagged when the
+    # change in the Baa-Treasury spread over the last CRISIS_CHANGE_MONTHS
+    # months is above the CRISIS_THRESHOLD_QUANTILE quantile of every such
+    # change up to that month. No flag is given until CRISIS_MIN_HISTORY_MONTHS
+    # changes exist. Fixed before running #14 and #15; see
+    # docs_src/CRISIS_PREREG.md.
+    "CRISIS_CHANGE_MONTHS": 3,
+    "CRISIS_THRESHOLD_QUANTILE": 0.90,
+    "CRISIS_MIN_HISTORY_MONTHS": 120,
+    # Robustness splits for Test 1 (#14), from 1990: months with VIX above
+    # CRISIS_VIX_LEVEL, and the safe-haven score (rolling correlation of
+    # monthly changes in VIX and the 10-year yield). A month is in the
+    # safe-haven regime when the score is below SAFE_HAVEN_CUTOFF.
+    "CRISIS_VIX_LEVEL": 30.0,
+    "SAFE_HAVEN_WINDOW_MONTHS": 36,
+    "SAFE_HAVEN_CUTOFF": 0.0,
 }
 # Names that must never come from the environment. START_DATE and END_DATE are
 # the course template's names for a data window; this project's window is
