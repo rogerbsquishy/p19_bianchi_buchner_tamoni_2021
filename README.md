@@ -41,8 +41,8 @@ original paper's timing (see below).
 ### Cached forecasts: `doit` does not retrain the networks
 
 Estimating every model takes many hours: 21 neural networks under two
-timings, each an ensemble of `nMC` networks re-trained at every one of the
-348 forecast origins. So the repository ships the finished out-of-sample
+timings, each an ensemble of `nMC` networks re-trained at every forecast
+origin (348 in the paper sample, 432 in the extended sample). So the repository ships the finished out-of-sample
 forecasts in `data_manual/forecasts/`, and **by default `doit` restores them
 from there instead of re-estimating**. A clean `doit` therefore builds every
 table and figure in a few minutes.
@@ -106,11 +106,15 @@ compare against. It drops the member-level forecasts to stay small.
   script**: the St. Louis Fed's file server rejects automated downloads
   (HTTP 403). `pull_fred_md.py` therefore rebuilds the panel series by series
   from FRED, and **all reported results use this rebuilt panel**. It has 110
-  usable series in 7 groups instead of the paper's 128 in 8: the stock-market
-  group and most orders/inventories series are not on FRED with full history.
-  This affects the group-ensemble networks and Figure 5. (If a vintage CSV is
-  ever saved by hand as `data_manual/fred_md.csv`, `pull_fred_md.py` uses it
-  instead, but no result here does.)
+  usable series in 7 groups for the paper sample (109 for the extended
+  sample, because `MZMSL` was discontinued in 2021) instead of the paper's
+  128 in 8: the stock-market group and most orders/inventories series are not
+  on FRED with full history. This affects the group-ensemble networks and
+  Figure 5. We also do not substitute a copy saved by hand: `doit` must
+  rebuild everything from scratch, which a hand-downloaded file breaks, and
+  the 2019 vintage ends in early 2019, so it could not cover the extended
+  sample through 2024 anyway. (`pull_fred_md.py` would still use a CSV saved
+  as `data_manual/fred_md.csv`, but no result here does.)
 - Targets are 12-month excess log returns on 2-, 3-, 4-, 5-, 7-, and 10-year
   bonds; forecast origins run from 1971:08 to 2017:12 (returns realized
   through 2018:12), with out-of-sample forecasts from the 1989:01 origin.
@@ -278,9 +282,14 @@ the corrigendum describes.
 **Data and compute choices** (deliberate, not planned work):
 
 - **Macro data:** the FRED-MD vintage cannot be obtained by script, so every
-  result uses the panel rebuilt from FRED (110 series in 7 groups; the paper
-  has 128 in 8, including a stock-market group). This contributes to gaps 1,
-  2, and 6.
+  result uses the panel rebuilt from FRED (110 series in 7 groups for the
+  paper sample, 109 for the extended sample; the paper has 128 in 8,
+  including a stock-market group). A hand-downloaded copy is not a substitute:
+  it breaks the from-scratch `doit` build, and the 2019 vintage cannot cover
+  the extension through 2024. The rebuilt panel likely contributes to gaps 2
+  and 6, and to the macro networks' part of gap 1; it cannot explain all of
+  gap 1, because the yields-only networks, which use no macro data, are also
+  below R1.
 - **Ensemble size:** we train 20 networks per model and average the best 5
   (`nMC=20`, `nAvg=5` in `src/settings.py`); the paper uses 100 and 10. This
   keeps training feasible, and all three committed forecast sets (both
