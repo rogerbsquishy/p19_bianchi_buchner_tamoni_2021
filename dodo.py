@@ -435,6 +435,43 @@ def task_stress_regression_ext():
     return _stress_regression_task(*STRESS_SAMPLES[1])
 
 
+# Crisis Test 1 (#14): added once #7 (the network gap) was explained and
+# closed, as the pre-registration requires. It only re-splits cached forecasts.
+CRISIS_REGIME_OUTPUTS = ["crisis_regime_r2oos", "crisis_regime_drop_one"]
+
+
+def _crisis_regimes_task(suffix, flag, dataset, validate_task):
+    return {
+        "actions": [f"python ./src/calc_crisis_regimes.py {flag}".strip()],
+        "targets": [
+            *[
+                OUTPUT_DIR / f"{name}{suffix}.{ext}"
+                for name in CRISIS_REGIME_OUTPUTS
+                for ext in ("csv", "tex")
+            ],
+            OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.png",
+        ],
+        "file_dep": [
+            "./src/calc_crisis_regimes.py",
+            DATA_DIR / "crisis_measure.parquet",
+            *dataset,
+            *_forecast_deps(f"oos_forecasts{suffix}"),
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
+def task_crisis_regimes():
+    """Extension (#14): R2OOS of the NN combination and the linear benchmark in stress vs. normal months"""
+    return _crisis_regimes_task(*STRESS_SAMPLES[0])
+
+
+def task_crisis_regimes_ext():
+    """Extension (#14): the same split on the extended sample (outputs end in _ext)"""
+    return _crisis_regimes_task(*STRESS_SAMPLES[1])
+
+
 def task_evaluate_oos():
     """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings"""
     for suffix, flag, fdir, out in BBT_TIMINGS:
