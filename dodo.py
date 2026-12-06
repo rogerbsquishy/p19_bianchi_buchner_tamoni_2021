@@ -452,8 +452,7 @@ def _crisis_regimes_task(suffix, flag, dataset, validate_task):
                 OUTPUT_DIR / f"{name}{suffix}.{ext}"
                 for name in CRISIS_REGIME_OUTPUTS
                 for ext in ("csv", "tex")
-            ],
-            OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.png",
+            ]
         ],
         "file_dep": [
             "./src/calc_crisis_regimes.py",
@@ -474,6 +473,20 @@ def task_crisis_regimes():
 def task_crisis_regimes_ext():
     """Extension (#14): the same split on the extended sample (outputs end in _ext)"""
     return _crisis_regimes_task(*STRESS_SAMPLES[1])
+
+
+def task_crisis_regimes_figure():
+    """Extension (#14): the report's Test 1 figure, one row per sample"""
+    return {
+        "actions": ["python ./src/calc_crisis_regimes.py --figure"],
+        "targets": [OUTPUT_DIR / "crisis_regime_r2oos.png"],
+        "file_dep": [
+            "./src/calc_crisis_regimes.py",
+            *[OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.csv" for suffix in ("", "_ext")],
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
 
 
 def task_evaluate_oos():
@@ -582,11 +595,8 @@ OUTPUT_FILES = [
         for suffix in ("", "_ext")
         for ext in ("csv", "tex")
     ],
-    *[
-        OUTPUT_DIR / f"{name}{suffix}.png"
-        for name in ("stress_regression", "crisis_regime_r2oos")
-        for suffix in ("", "_ext")
-    ],
+    *[OUTPUT_DIR / f"stress_regression{suffix}.png" for suffix in ("", "_ext")],
+    OUTPUT_DIR / "crisis_regime_r2oos.png",
 ]
 
 

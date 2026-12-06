@@ -33,8 +33,8 @@ Outputs (``OUTPUT_DIR``):
   with month and run counts.
 - ``crisis_regime_drop_one.csv/.tex``: equal-weighted portfolio R2OOS in
   stress months, dropping one stress run at a time.
-- ``crisis_regime_r2oos.png``: equal-weighted portfolio R2OOS by regime for
-  each split.
+- ``crisis_regime_r2oos.png`` (``--figure``, after both samples have run):
+  equal-weighted portfolio R2OOS by regime for each split, one row per sample.
 
 With ``--BBT_SAMPLE=extended`` it splits the extended sample's forecasts
 (origins through 2024-12, from the committed extension cache) and every output
@@ -42,8 +42,10 @@ file name ends in ``_ext``, so the paper-sample results are never overwritten:
 
     python src/calc_crisis_regimes.py                         # 1989-2017
     python src/calc_crisis_regimes.py --BBT_SAMPLE=extended   # 1989-2024
+    python src/calc_crisis_regimes.py --figure                # the report figure, both samples
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +69,13 @@ SPLITS = {"credit_stress_flag": "Credit stress (main)",
           "vix_stress_flag": "VIX > 30 (from 1990)",
           "safe_haven_regime": "Safe-haven regime (from 1993)"}
 MAIN_SPLIT = "credit_stress_flag"
+
+# Figure titles: each split's panel title, and the row title for each sample (file suffix -> title)
+PANEL_TITLES = {"Credit stress (main)": "Credit Stress (Main)",
+                "VIX > 30 (from 1990)": "VIX > 30 (from 1990)",
+                "Safe-haven regime (from 1993)": "Safe-Haven Regime (from 1993)"}
+FIGURE_ROWS = {"": "Regime-Dependent Forecasting Performance: Original Sample (1989–2017)",
+               "_ext": "Regime-Dependent Forecasting Performance: Extended Sample (1989–2024)"}
 
 # Notes printed under each LaTeX table
 TABLE_NOTES = {"crisis_regime_r2oos": ("R2OOS in percent against the historical mean, on the same realized dates "
@@ -186,15 +195,15 @@ def r2_dropping_each_run(sample, labels, column="EW"):
 ########################################################
 ## Figure and output
 ########################################################
-def plot_regime_r2(regime_table, path, column="EW"):
+def plot_regime_r2(regime_tables, path, column="EW"):
     """
-    Bar chart of R2OOS by regime and model, one panel per split.
+    Bar chart of R2OOS by regime and model: one row of panels per sample, one panel per split.
 
-    The figure has no overall title: like the replication figures, it is titled by its caption in the report.
+    Each row is titled "(a) ...", "(b) ..." by its key, and the models share one legend, top right. The figure
+    has no overall title: like the replication figures, it is titled by its caption in the report.
 
     Args:
-        regime_table (pd.DataFrame): Output of ``main``'s combined table,
-            indexed by (split, regime, model).
+        regime_tables (dict): Row title -> R2OOS table indexed by (split, regime, model), as saved by ``main``.
         path (Path): Where to save the PNG.
         column (str): Maturity or ``"EW"`` to plot.
 
@@ -206,30 +215,54 @@ def plot_regime_r2(regime_table, path, column="EW"):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    splits = list(regime_table.index.get_level_values("split").unique())
-    models = list(regime_table.index.get_level_values("model").unique())
+    first_table = next(iter(regime_tables.values()))
+    splits = list(first_table.index.get_level_values("split").unique())
+    models = list(first_table.index.get_level_values("model").unique())
     regimes = ["Stress", "Normal"]
     colors = ["tab:blue", "dimgray"]
     bar_width = 0.8 / len(models)
+    n_rows = len(regime_tables)
 
-    fig, axes = plt.subplots(1, len(splits), figsize=(11, 4.0), sharey=True)
-    fig.subplots_adjust(left=0.08, right=0.98, top=0.8, bottom=0.17, wspace=0.08)
-    for ax, split in zip(np.atleast_1d(axes), splits):
-        for i, (model, color) in enumerate(zip(models, colors)):
-            values = [regime_table.loc[(split, regime, model), column] for regime in regimes]
-            positions = np.arange(len(regimes)) + (i - (len(models) - 1) / 2) * bar_width
-            ax.bar(positions, values, width=bar_width, color=color, label=model)
-        months = [int(regime_table.loc[(split, regime, models[0]), "months"]) for regime in regimes]
-        ax.set_xticks(np.arange(len(regimes)), [f"{regime}\n({n} months)" for regime, n in zip(regimes, months)])
-        ax.axhline(0, color="black", lw=0.8)
-        ax.set_title(split, loc="left", fontsize=11)
-        ax.grid(axis="y", alpha=0.3)
-    np.atleast_1d(axes)[0].set_ylabel("Out-of-sample R² (%)")
-    handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.075, 0.99), ncol=len(models), frameon=False,
-               fontsize=9.5)
+    fig = plt.figure(figsize=(11, 4.1 * n_rows))
+    rows = np.atleast_1d(fig.subfigures(n_rows, 1))
+    for letter, row_fig, (row_title, table) in zip("abcdefgh", rows, regime_tables.items()):
+        row_axes = row_fig.subplots(1, len(splits), sharey=True)
+        row_fig.subplots_adjust(left=0.08, right=0.98, top=0.82, bottom=0.17, wspace=0.08)
+        row_fig.suptitle(f"({letter}) {row_title}", x=0.08, y=0.97, ha="left", va="top", fontsize=11)
+        for ax, split in zip(row_axes, splits):
+            for i, (model, color) in enumerate(zip(models, colors)):
+                values = [table.loc[(split, regime, model), column] for regime in regimes]
+                positions = np.arange(len(regimes)) + (i - (len(models) - 1) / 2) * bar_width
+                ax.bar(positions, values, width=bar_width, color=color, label=model)
+            months = [int(table.loc[(split, regime, models[0]), "months"]) for regime in regimes]
+            ax.set_xticks(np.arange(len(regimes)), [f"{regime}\n({n} months)" for regime, n in zip(regimes, months)])
+            ax.axhline(0, color="black", lw=0.8)
+            ax.set_title(PANEL_TITLES.get(split, split), loc="left", fontsize=10)
+            ax.grid(axis="y", alpha=0.3)
+        row_axes[0].set_ylabel("Out-of-sample R² (%)")
+    handles, labels = row_axes[0].get_legend_handles_labels()
+    # One legend for the whole figure, on the first row's title line
+    rows[0].legend(handles, labels, loc="upper right", bbox_to_anchor=(0.98, 0.995), ncol=len(models),
+                   frameon=False, fontsize=9.5)
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def plot_both_samples(column="EW"):
+    """
+    Draw the report's Test 1 figure from the saved tables of both samples, one row per sample.
+
+    Run after ``main`` has saved ``crisis_regime_r2oos.csv`` and ``crisis_regime_r2oos_ext.csv``.
+
+    Args:
+        column (str): Maturity or ``"EW"`` to plot.
+
+    Returns:
+        None
+    """
+    tables = {title: pd.read_csv(OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
+              for suffix, title in FIGURE_ROWS.items()}
+    plot_regime_r2(tables, OUTPUT_DIR / "crisis_regime_r2oos.png", column)
 
 
 def save_table(table, name, float_format="%.2f"):
@@ -282,8 +315,6 @@ def main():
     drop_one_table = r2_dropping_each_run(sample, label_origins(origins, crisis_dataset[MAIN_SPLIT]))
     save_table(drop_one_table, "crisis_regime_drop_one")
 
-    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png")
-
     with pd.option_context("display.width", 200, "display.precision", 2):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")
         print(regime_table.to_string())
@@ -291,4 +322,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if "--figure" in sys.argv:  # lower case, so settings.py leaves it alone
+        plot_both_samples()
+    else:
+        main()

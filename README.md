@@ -253,36 +253,6 @@ after its month, and the forecast made at t uses the flag at t.
 - Robustness versions: a Baa–Aaa flag (no Treasury leg), VIX above 30 (from
   1990), and a safe-haven score (from 1993).
 
-**Test 2 (#15): does the flag add to the linear benchmark?** We add the flag
-to the forward-rate regression, `rx(t+12) = α + β'F(t) + γ·Stress(t) + ε`,
-with F the principal components of the ten forward rates (10 main, 3
-robustness). It is estimated recursively with the corrigendum's 12-month
-training gap and tested against the same regression without the flag
-(one-sided Clark–West, Newey–West with 12 lags).
-
-ΔR²OOS vs. no flag (pp) and Clark–West p, EW portfolio:
-
-| Comparison | 1989–2017 | 1989–2024 |
-|---|---|---|
-| PCA(10) + flag | −1.16 (p = 0.82) | −0.90 (p = 0.82) |
-| PCA(3) + flag | −0.25 (p = 0.56) | −0.28 (p = 0.63) |
-| PCA(10) + NBER + flag vs. PCA(10) + NBER | −0.05 (p = 0.36) | −0.06 (p = 0.36) |
-| PCA(3) + NBER + flag vs. PCA(3) + NBER | +0.42 (p = 0.14) | +0.09 (p = 0.20) |
-| PCA(10) + Baa–Aaa flag | −3.81 (p = 0.85) | −2.83 (p = 0.84) |
-| Sensitivity grid (9 rules), PCA(10) | −8.0 to −0.7 (p ≥ 0.76) | −6.1 to −0.8 (p ≥ 0.75) |
-
-**Result: null, on both samples.** None of the 15 pre-registered comparisons
-is significant (smallest p = 0.14 on the paper's sample, 0.20 on the
-extended one). The flag's coefficient is mostly negative (−0.51 pp in the
-main model, −0.44 pp on the extended sample): after a stress month, the
-model expects slightly lower bond excess returns once forward rates are
-accounted for. The effect is too small to improve forecasts. Two reasons it
-may be null:
-- the Treasury yield in the spread overlaps with the forward rates (but the
-  Baa–Aaa flag, without it, is also null);
-- the flagged out-of-sample months fall in few separate runs: 32 months in
-  12 runs to 2017, 38 in 15 runs to 2024.
-
 **Test 1 (#14): do the networks' gains hold during stress?** This test
 splits the existing forecasts of the Table R2 equal-weight network
 combination and PCA(10) by the flag at each forecast origin, and computes
@@ -312,13 +282,53 @@ Test 1 ran after that.
   above 30, the difference shrinks (paper's sample) or reverses (extended
   sample), and the safe-haven split is mixed.
 
+If the linear model's problem is that it ignores stress, telling it about
+stress should help; Test 2 checks this.
+
+**Test 2 (#15): does the flag add to the linear benchmark?** Test 1 found
+that the linear benchmark breaks down in stress. Test 2 asks whether
+knowing about stress fixes it: we add the flag to the forward-rate
+regression, `rx(t+12) = α + β'F(t) + γ·Stress(t) + ε`,
+with F the principal components of the ten forward rates (10 main, 3
+robustness). It is estimated recursively with the corrigendum's 12-month
+training gap and tested against the same regression without the flag
+(one-sided Clark–West, Newey–West with 12 lags).
+
+ΔR²OOS vs. no flag (pp) and Clark–West p, EW portfolio:
+
+| Comparison | 1989–2017 | 1989–2024 |
+|---|---|---|
+| PCA(10) + flag | −1.16 (p = 0.82) | −0.90 (p = 0.82) |
+| PCA(3) + flag | −0.25 (p = 0.56) | −0.28 (p = 0.63) |
+| PCA(10) + NBER + flag vs. PCA(10) + NBER | −0.05 (p = 0.36) | −0.06 (p = 0.36) |
+| PCA(3) + NBER + flag vs. PCA(3) + NBER | +0.42 (p = 0.14) | +0.09 (p = 0.20) |
+| PCA(10) + Baa–Aaa flag | −3.81 (p = 0.85) | −2.83 (p = 0.84) |
+| Sensitivity grid (9 rules), PCA(10) | −8.0 to −0.7 (p ≥ 0.76) | −6.1 to −0.8 (p ≥ 0.75) |
+
+**Result: null, on both samples.** None of the 15 pre-registered comparisons
+is significant (smallest p = 0.14 on the paper's sample, 0.20 on the
+extended one). The flag's coefficient is mostly negative (−0.51 pp in the
+main model, −0.44 pp on the extended sample): after a stress month, the
+model expects slightly lower bond excess returns once forward rates are
+accounted for. The effect is too small to improve forecasts. Two reasons it
+may be null:
+- the Treasury yield in the spread overlaps with the forward rates (but the
+  Baa–Aaa flag, without it, is also null);
+- the flagged out-of-sample months fall in few separate runs: 32 months in
+  12 runs to 2017, 38 in 15 runs to 2024.
+
+**Together:** the networks' advantage in stress is not something a simple
+stress adjustment to the linear benchmark can reproduce.
+
 **Run it.** `doit crisis_measure stress_regression stress_regression_ext
-crisis_regimes crisis_regimes_ext` (all part of a plain `doit`). Outputs in
+crisis_regimes crisis_regimes_ext crisis_regimes_figure` (all part of a plain
+`doit`). Outputs in
 `_output/`, with an `_ext` suffix for the extended sample:
 - `crisis_*.csv/.tex` and `crisis_measure.png`: the flag, its validation, the
   rule comparison and the grid;
 - `stress_regression_*.csv/.tex` and `stress_regression.png`: Test 2;
-- `crisis_regime_*.csv/.tex` and `crisis_regime_r2oos.png`: Test 1.
+- `crisis_regime_*.csv/.tex` and `crisis_regime_r2oos.png` (both samples in
+  one figure): Test 1.
 
 **Limitations.** Even through 2024 the tests rest on 15 separate stress runs,
 so the results are robustness evidence, not proof. Test 1 describes our

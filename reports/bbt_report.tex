@@ -258,9 +258,6 @@ recessions. It has two parts: a credit-stress flag built only from data
 available in real time, and two tests of whether forecast performance
 depends on it. Both tests were written down in a pre-registration
 (\texttt{docs\_src/CRISIS\_PREREG.md}) and committed before either was run.
-We present Test 2 first: it was run first, since Test 1 had to wait for the
-networks' replication gap to be explained, and its result frames how Test 1
-reads.
 
 \subsection{A real-time credit-stress flag}
 
@@ -296,9 +293,9 @@ prediction. As a sanity check on an independent series, the VIX averages
 \includegraphics[width=\textwidth]{\outdir/crisis_measure.png}
 \caption{The credit-stress flag: a month is flagged when the 3-month
 widening of the Baa--Treasury spread exceeds the 90th percentile of all
-earlier 3-month changes. Top: the spread, flagged months (red) and NBER
-recessions (grey). Middle: the 3-month change in the spread against its
-expanding 90th percentile. Bottom: the VIX and the safe-haven score used in
+earlier 3-month changes. (a) The spread, flagged months (red) and NBER
+recessions (grey). (b) The 3-month change in the spread against its
+expanding 90th percentile. (c) The VIX and the safe-haven score used in
 the robustness splits of Test 1. The vertical line marks the start of the
 out-of-sample period.}
 \end{figure}
@@ -317,9 +314,88 @@ flag was on during each.}
 \input{\outdir/crisis_validation.tex}
 \end{table}
 
+\subsection{Test 1: forecast performance in stress and normal months}
+
+Test 1 asks whether the networks' edge over the linear benchmark holds
+during credit stress. It splits the existing out-of-sample forecasts of the
+equal-weight network combination of Table R2 and of PCA(10) by the flag at
+each forecast origin and computes $R^2_{OOS}$ separately in stress and normal
+months, on identical dates for both models. Nothing is retrained. Each number
+is reported with its month count and number of stress runs, together with a
+check that drops one stress run at a time, and two robustness splits from
+the 1990s: VIX above 30, and the safe-haven regime (a negative 36-month
+correlation between changes in the VIX and in the 10-year yield).
+
+The pre-registration required the networks' replication gap under the
+corrected timing to be closed or explained first: our equal-weight network
+combination has an EW $R^2_{OOS}$ of \NNCombEWOursCorr\% against the
+published \NNCombEWPaperCorr\% (Table~\ref{tab:rec}). That gap was explained
+rather than closed: every yields-only network
+falls short in the same way, most at the 2-year maturity, so it is not seed
+noise and not the macro panel. Test 1 was run after that, without changing
+its design. It describes our networks, which are weaker than the paper's.
+
+\begin{table}[H]
+\centering\small
+\caption{Test 1, main split: $R^2_{OOS}$ (\%) against the historical mean,
+equal-weighted portfolio. Each forecast is labelled by the flag at its
+origin; both models are scored on the same months.}
+\label{tab:regimes}
+\begin{tabular}{llrrrr}
+\toprule
+Sample & Months & Count (runs) & Network combination & PCA(10) & Difference (pp) \\
+\midrule
+\OOSStart{}--\SampleEnd{} & Stress & \RegimeNStress{} (\RegimeNRuns{}) & $\RegimeNNStress$ & $\RegimeLinStress$ & $\RegimeGapStress$ \\
+ & Normal & \RegimeNNormal{} & $\RegimeNNNormal$ & $\RegimeLinNormal$ & $\RegimeGapNormal$ \\
+\OOSStart{}--2024:12 & Stress & \RegimeExtNStress{} (\RegimeExtNRuns{}) & $\RegimeExtNNStress$ & $\RegimeExtLinStress$ & $\RegimeExtGapStress$ \\
+ & Normal & \RegimeExtNNormal{} & $\RegimeExtNNNormal$ & $\RegimeExtLinNormal$ & $\RegimeExtGapNormal$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The networks' edge over the linear benchmark is larger in credit-stress
+months on both samples (Table~\ref{tab:regimes}), and it stays positive
+whichever single stress run is dropped: between \RegimeDropGapMin{} and
+\RegimeDropGapMax{} pp on the paper's sample, and between
+\RegimeExtDropGapMin{} and \RegimeExtDropGapMax{} pp on the extended one.
+But the larger edge comes from the linear model breaking down in stress,
+not from the networks forecasting stress months well. The networks' own
+$R^2_{OOS}$ is lower in stress months than in normal months on both
+samples, and it depends on single episodes: dropping one run moves it
+between $\RegimeDropNNMin$\% and $\RegimeDropNNMax$\% on the paper's sample
+(the high end without \RegimeDropNNMaxRun{}), and dropping
+\RegimeExtDropNNMaxRun{} (COVID) alone raises it from $\RegimeExtNNStress$\%
+to $\RegimeExtDropNNMax$\% on the extended one.
+
+The robustness splits do not support a stress-specific edge. When the VIX
+is above 30, the difference is smaller than in other months on the paper's
+sample ($\RegimeVixGapStress$ vs.\ $\RegimeVixGapNormal$ pp) and reverses on
+the extended sample ($\RegimeExtVixGapStress$ vs.\ $\RegimeExtVixGapNormal$
+pp). The safe-haven split is mixed ($\RegimeSafeGapStress$ vs.\
+$\RegimeSafeGapNormal$ pp in and out of the regime on the paper's sample,
+$\RegimeExtSafeGapStress$ vs.\ $\RegimeExtSafeGapNormal$ pp on the extended
+one). We read Test 1 as relative robustness: in credit stress our networks
+degrade much less than the linear forward-rate regression. It is not
+evidence that the networks forecast crises well. If the linear model's
+problem is that it ignores stress, telling it about stress should help;
+Test 2 checks this.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
+\caption{Test 1: $R^2_{OOS}$ against the historical mean of the network
+combination and PCA(10) in stress and normal months, equal-weighted
+portfolio, for the main split and the two robustness splits. Each forecast
+is labelled by the flag at its origin month. (a) The paper's sample,
+\OOSStart{}--\SampleEnd{}. (b) The extended sample, \OOSStart{}--2024:12.}
+\label{fig:regimes}
+\end{figure}
+
 \subsection{Test 2: does the flag add to the linear benchmark?}
 
-Test 2 adds the flag to the linear forward-rate benchmark,
+Test 1 found that the linear benchmark breaks down in credit stress. Test 2
+asks whether knowing about stress would fix it, by adding the flag to the
+linear forward-rate benchmark,
 \begin{equation*}
 rx_{t+12} = \alpha + \beta' F_t + \gamma \cdot \mathit{Stress}_t + \varepsilon_{t+12},
 \end{equation*}
@@ -369,14 +445,19 @@ to PCA(10) changes $R^2_{OOS}$ by $\StressExtRtwoVsNullMain$ pp
 $p$-values is \StressExtMinCWp{}, and the main coefficient is
 $\gamma=\StressExtGammaMain$ pp.
 
+Together, the two tests say that the networks' advantage in credit stress
+is not something a simple stress adjustment to the linear benchmark can
+reproduce: the linear model breaks down in stress (Test 1), and telling it
+when stress is on does not help (Test 2).
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/stress_regression.png}
 \caption{Test 2 on the paper's sample: does credit stress improve the
-linear forecasts? Left: change in $R^2_{OOS}$ from adding the flag, against
+linear forecasts? (a) Change in $R^2_{OOS}$ from adding the flag, against
 the same model without it, equal-weighted portfolio, with one-sided
 Clark--West $p$-values (Newey--West, 12 lags); positive values mean the flag
-improves the forecasts. Right: the same for each rule in the sensitivity
+improves the forecasts. (b) The same for each rule in the sensitivity
 grid, PCA(10).}
 \label{fig:stress}
 \end{figure}
@@ -389,84 +470,6 @@ portfolio.}
 \label{tab:stress-coef}
 \resizebox{\textwidth}{!}{\input{\outdir/stress_regression_coefficients.tex}}
 \end{table}
-
-\subsection{Test 1: forecast performance in stress and normal months}
-
-Test 1 asks whether the networks' edge over the linear benchmark holds
-during credit stress. It splits the existing out-of-sample forecasts of the
-equal-weight network combination of Table R2 and of PCA(10) by the flag at
-each forecast origin and computes $R^2_{OOS}$ separately in stress and normal
-months, on identical dates for both models. Nothing is retrained. Each number
-is reported with its month count and number of stress runs, together with a
-check that drops one stress run at a time, and two robustness splits from
-the 1990s: VIX above 30, and the safe-haven regime (a negative 36-month
-correlation between changes in the VIX and in the 10-year yield).
-
-The pre-registration required the networks' replication gap under the
-corrected timing to be closed or explained first: our equal-weight network
-combination has an EW $R^2_{OOS}$ of \NNCombEWOursCorr\% against the
-published \NNCombEWPaperCorr\% (Table~\ref{tab:rec}). That gap was explained
-rather than closed (issue \#7): every yields-only network
-falls short in the same way, most at the 2-year maturity, so it is not seed
-noise and not the macro panel. Test 1 was run after that, without changing
-its design. It describes our networks, which are weaker than the paper's.
-
-\begin{table}[H]
-\centering\small
-\caption{Test 1, main split: $R^2_{OOS}$ (\%) against the historical mean,
-equal-weighted portfolio. Each forecast is labelled by the flag at its
-origin; both models are scored on the same months.}
-\label{tab:regimes}
-\begin{tabular}{llrrrr}
-\toprule
-Sample & Months & Count (runs) & Network combination & PCA(10) & Difference (pp) \\
-\midrule
-\OOSStart{}--\SampleEnd{} & Stress & \RegimeNStress{} (\RegimeNRuns{}) & $\RegimeNNStress$ & $\RegimeLinStress$ & $\RegimeGapStress$ \\
- & Normal & \RegimeNNormal{} & $\RegimeNNNormal$ & $\RegimeLinNormal$ & $\RegimeGapNormal$ \\
-\OOSStart{}--2024:12 & Stress & \RegimeExtNStress{} (\RegimeExtNRuns{}) & $\RegimeExtNNStress$ & $\RegimeExtLinStress$ & $\RegimeExtGapStress$ \\
- & Normal & \RegimeExtNNormal{} & $\RegimeExtNNNormal$ & $\RegimeExtLinNormal$ & $\RegimeExtGapNormal$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-The networks' edge over the linear benchmark is larger in credit-stress
-months on both samples (Table~\ref{tab:regimes}), and it stays positive
-whichever single stress run is dropped: between \RegimeDropGapMin{} and
-\RegimeDropGapMax{} pp on the paper's sample, and between
-\RegimeExtDropGapMin{} and \RegimeExtDropGapMax{} pp on the extended one.
-But the larger edge comes from the linear model breaking down in stress,
-not from the networks forecasting stress months well. The networks' own
-$R^2_{OOS}$ is lower in stress months than in normal months on both
-samples, and it depends on single episodes: dropping one run moves it
-between $\RegimeDropNNMin$\% and $\RegimeDropNNMax$\% on the paper's sample
-(the high end without \RegimeDropNNMaxRun{}), and dropping
-\RegimeExtDropNNMaxRun{} (COVID) alone raises it from $\RegimeExtNNStress$\%
-to $\RegimeExtDropNNMax$\% on the extended one.
-
-The robustness splits do not support a stress-specific edge. When the VIX
-is above 30, the difference is smaller than in other months on the paper's
-sample ($\RegimeVixGapStress$ vs.\ $\RegimeVixGapNormal$ pp) and reverses on
-the extended sample ($\RegimeExtVixGapStress$ vs.\ $\RegimeExtVixGapNormal$
-pp). The safe-haven split is mixed ($\RegimeSafeGapStress$ vs.\
-$\RegimeSafeGapNormal$ pp in and out of the regime on the paper's sample,
-$\RegimeExtSafeGapStress$ vs.\ $\RegimeExtSafeGapNormal$ pp on the extended
-one). We read Test 1 as relative robustness: in credit stress our networks
-degrade much less than the linear forward-rate regression, which fits Test
-2's finding that the linear model gains nothing from knowing about stress.
-It is not evidence that the networks forecast crises well.
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
-\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos_ext.png}
-\caption{Test 1: $R^2_{OOS}$ against the historical mean of the network
-combination and PCA(10) in stress and normal months, equal-weighted
-portfolio, for the main split and the two robustness splits. Each forecast
-is labelled by the flag at its origin month. Top: the paper's sample,
-\OOSStart{}--\SampleEnd{}; bottom: the extended sample,
-\OOSStart{}--2024:12.}
-\label{fig:regimes}
-\end{figure}
 
 \subsection{Limitations}
 

@@ -656,7 +656,7 @@ def plot_crisis_measure(dataset, path):
     ax_spread.set_ylabel("Credit spread (bp)")
     handles, labels = ax_spread.get_legend_handles_labels()
     order = [labels.index(name) for name in ("Baa–Treasury spread", "Credit stress episode", "NBER recession")]
-    label_panel(ax_spread, "Corporate credit spreads, stress episodes, and recessions",
+    label_panel(ax_spread, "(a) Corporate Credit Spreads, Stress Episodes, and Recessions",
                 [handles[i] for i in order], [labels[i] for i in order])
 
     # Panel B: the change and the threshold it must beat
@@ -666,7 +666,7 @@ def plot_crisis_measure(dataset, path):
                    label=f"Historical {percentile} percentile")
     ax_change.axhline(0, color="grey", lw=0.5)
     ax_change.set_ylabel("Spread change (bp)")
-    label_panel(ax_change, f"{change_words.capitalize()}-month spread changes vs. historical stress threshold")
+    label_panel(ax_change, f"(b) {change_words.capitalize()}-Month Spread Changes vs. Historical Stress Threshold")
 
     # Panel C: VIX and the safe-haven score (robustness splits for Test 1)
     vix = dataset["vix"].dropna()
@@ -684,7 +684,7 @@ def plot_crisis_measure(dataset, path):
     ax_score.tick_params(axis="y", colors="tab:blue")
     vix_handles, vix_labels = ax_vix.get_legend_handles_labels()
     score_handles, score_labels = ax_score.get_legend_handles_labels()
-    label_panel(ax_vix, "Cross-checking credit stress with market volatility and safe-haven behavior",
+    label_panel(ax_vix, "(c) Cross-Checking Credit Stress with Market Volatility and Safe-Haven Behavior",
                 vix_handles + score_handles, vix_labels + score_labels)
 
     # Out-of-sample start: a line through every panel, labelled once at the top of panel A

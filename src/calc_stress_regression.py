@@ -284,7 +284,7 @@ def plot_stress_regression(scores, path):
                          va="center", ha="left", fontsize=8.5)
     ax_bars.axvline(0, color="black", lw=0.8)
     ax_bars.set_xlabel("Out-of-sample R² relative to the\nmodel without credit stress (%)")
-    ax_bars.set_title("Incremental predictive power of credit stress\nacross model specifications", loc="left",
+    ax_bars.set_title("(a) Incremental Predictive Power of Credit Stress\nacross Model Specifications", loc="left",
                       fontsize=11)
     ax_bars.tick_params(axis="y", labelsize=8.5)
     low, high = min(values.min(), 0), max(values.max(), 0)
@@ -300,7 +300,7 @@ def plot_stress_regression(scores, path):
     ax_grid.set_yticks(range(len(GRID_CHANGE_MONTHS)), [f"{m} month{'s' if m > 1 else ''}" for m in GRID_CHANGE_MONTHS])
     ax_grid.set_xlabel("Historical stress threshold (percentile)")
     ax_grid.set_ylabel("Spread widening horizon")
-    ax_grid.set_title("Forecast performance across\ncredit stress definitions", loc="left", fontsize=11)
+    ax_grid.set_title("(b) Forecast Performance across\nCredit Stress Definitions", loc="left", fontsize=11)
     fig.colorbar(image, ax=ax_grid, fraction=0.08, aspect=25, pad=0.04, label="Relative out-of-sample R² (%)")
     fig.savefig(path, dpi=150)
     plt.close(fig)
