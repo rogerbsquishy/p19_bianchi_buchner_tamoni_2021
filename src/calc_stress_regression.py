@@ -334,9 +334,8 @@ def save_table(table, name, float_format="%.2f", extra_note=""):
     latex = table.to_latex(float_format=float_format, na_rep="", escape=True)  # labels hold % and _
     note = " ".join(part for part in (TABLE_NOTES.get(name, ""), extra_note) if part)
     if note:  # a threeparttable, so the note wraps at the table's width
-        latex = ("\\begin{threeparttable}\n" + latex
-                 + f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n"
-                 + "\\end{tablenotes}\n\\end{threeparttable}\n")
+        notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"
+        latex = f"\\begin{{threeparttable}}\n{latex}{notes}\\end{{threeparttable}}\n"
     (OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.tex").write_text(latex)
 
 

@@ -722,9 +722,9 @@ def save_table(table, name, float_format="%.2f", column_format=None):
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
     latex = table.to_latex(float_format=float_format, na_rep="", escape=True, column_format=column_format)
     if name in TABLE_NOTES:
-        latex = ("\\begin{threeparttable}\n" + latex
-                 + f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {TABLE_NOTES[name]}\n"
-                 + "\\end{tablenotes}\n\\end{threeparttable}\n")
+        note = TABLE_NOTES[name]
+        notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"
+        latex = f"\\begin{{threeparttable}}\n{latex}{notes}\\end{{threeparttable}}\n"
     (OUTPUT_DIR / f"{name}.tex").write_text(latex)
 
 

@@ -5,8 +5,10 @@ uses the macros defined here, e.g. ``\\MedianGapLinCorr``, so the text always
 matches the tables and figures the pipeline produced.
 
 Reads the outputs of ``data_summary.py``, ``validate_data.py``,
-``evaluate_oos.py``, ``portfolio.py``, and ``reconciliation.py`` and writes
-``OUTPUT_DIR/report_numbers.tex``.
+``evaluate_oos.py``, ``portfolio.py``, ``reconciliation.py``, and the
+credit-stress extension (``calc_crisis_measure.py``,
+``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples) and
+writes ``OUTPUT_DIR/report_numbers.tex``.
 """
 
 from pathlib import Path
@@ -107,7 +109,7 @@ def signed(x, digits=2):
 
 
 def crisis_numbers(output_dir=OUTPUT_DIR):
-    """Macros for the credit-stress extension (#13 and #15).
+    """Macros for the credit-stress extension (#13, #14 and #15).
 
     Read from the outputs of ``calc_crisis_measure.py`` and
     ``calc_stress_regression.py``. The out-of-sample counts follow the sample
@@ -133,25 +135,83 @@ def crisis_numbers(output_dir=OUTPUT_DIR):
     out["CrisisEpisodesOff"] = "; ".join(episodes.index[~on])
     out["CrisisNEpisodesOnNotRec"] = f"{(on & (episodes['NBER recession'] == 'No')).sum()}"
 
-    scores = pd.read_csv(output_dir / "stress_regression_r2oos.csv", index_col=[0, 1])
-    coefs = pd.read_csv(output_dir / "stress_regression_coefficients.csv", index_col=[0, 1])
+    out.update(stress_numbers(output_dir, "", "Stress"))
+    out.update(stress_numbers(output_dir, "_ext", "StressExt"))
+    out.update(regime_numbers(output_dir, "", "Regime"))
+    out.update(regime_numbers(output_dir, "_ext", "RegimeExt"))
+    out["RegimeExtNStressAdded"] = f"{int(out['RegimeExtNStress']) - int(out['RegimeNStress'])}"
+    return out
+
+
+def stress_numbers(output_dir, suffix, prefix):
+    """Macros for Test 2 (#15) on one sample.
+
+    Args:
+        output_dir (Path): Where ``calc_stress_regression.py`` wrote its tables.
+        suffix (str): ``""`` for the paper sample, ``"_ext"`` for the extension.
+        prefix (str): Start of every macro name, e.g. ``"Stress"``.
+
+    Returns:
+        dict: Macro name -> text.
+    """
+    out = {}
+    scores = pd.read_csv(output_dir / f"stress_regression_r2oos{suffix}.csv", index_col=[0, 1])
+    coefs = pd.read_csv(output_dir / f"stress_regression_coefficients{suffix}.csv", index_col=[0, 1])
     rows = {"Main": ("Main", 0), "MainThree": ("Main", 1), "Nber": ("Beyond recessions", 0),
             "NberThree": ("Beyond recessions", 1), "BaaAaa": ("Robustness", 0)}
     for name, (group, i) in rows.items():
         score, coef = scores.loc[group].iloc[i], coefs.loc[group].iloc[i]
-        out[f"StressGamma{name}"] = signed(coef["flag coef (pp)"])
-        out[f"StressCWp{name}"] = f"{score['Clark-West p']:.2f}"
-        out[f"StressRtwoVsNull{name}"] = signed(score["R2 vs. null"])
+        out[f"{prefix}Gamma{name}"] = signed(coef["flag coef (pp)"])
+        out[f"{prefix}CWp{name}"] = f"{score['Clark-West p']:.2f}"
+        out[f"{prefix}RtwoVsNull{name}"] = signed(score["R2 vs. null"])
     for name, i in (("Main", 0), ("MainThree", 1)):
-        out[f"StressNullRtwoHM{name}"] = signed(scores.loc["Main"].iloc[i]["null R2 vs. HM"], 1)
+        out[f"{prefix}NullRtwoHM{name}"] = signed(scores.loc["Main"].iloc[i]["null R2 vs. HM"], 1)
     grid = coefs.loc["Sensitivity grid", "flag coef (pp)"]
-    out["StressGammaGridMax"] = signed(grid.max())
-    out["StressGammaGridMin"] = signed(grid.min())
-    out["StressNGridNegative"] = f"{(grid < 0).sum()}"
-    out["StressNGrid"] = f"{len(grid)}"
-    out["StressMinCWp"] = f"{scores['Clark-West p'].min():.2f}"
-    out["StressNComparisons"] = f"{len(scores)}"
-    out["StressNMonths"] = f"{int(scores['months'].iloc[0])}"
+    out[f"{prefix}GammaGridMax"] = signed(grid.max())
+    out[f"{prefix}GammaGridMin"] = signed(grid.min())
+    out[f"{prefix}NGridNegative"] = f"{(grid < 0).sum()}"
+    out[f"{prefix}NGrid"] = f"{len(grid)}"
+    out[f"{prefix}MinCWp"] = f"{scores['Clark-West p'].min():.2f}"
+    out[f"{prefix}NComparisons"] = f"{len(scores)}"
+    out[f"{prefix}NMonths"] = f"{int(scores['months'].iloc[0])}"
+    return out
+
+
+def regime_numbers(output_dir, suffix, prefix):
+    """Macros for Test 1 (#14) on one sample, equal-weighted portfolio.
+
+    Args:
+        output_dir (Path): Where ``calc_crisis_regimes.py`` wrote its tables.
+        suffix (str): ``""`` for the paper sample, ``"_ext"`` for the extension.
+        prefix (str): Start of every macro name, e.g. ``"Regime"``.
+
+    Returns:
+        dict: Macro name -> text. ``Gap`` is the network combination's R2OOS
+            minus the linear benchmark's, in percentage points.
+    """
+    from calc_crisis_regimes import MAIN_SPLIT, MODELS, SPLITS
+
+    nn, linear = MODELS
+    table = pd.read_csv(output_dir / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
+    out = {}
+    for split_name, column in (("", MAIN_SPLIT), ("Vix", "vix_stress_flag"), ("Safe", "safe_haven_regime")):
+        split = table.loc[SPLITS[column]]
+        for regime in ("Stress", "Normal"):
+            nn_r2, linear_r2 = split.loc[(regime, nn), "EW"], split.loc[(regime, linear), "EW"]
+            out[f"{prefix}{split_name}Gap{regime}"] = signed(nn_r2 - linear_r2, 1)
+            if not split_name:
+                out[f"{prefix}NN{regime}"] = signed(nn_r2, 1)
+                out[f"{prefix}Lin{regime}"] = signed(linear_r2, 1)
+                out[f"{prefix}N{regime}"] = f"{int(split.loc[(regime, nn), 'months'])}"
+    out[f"{prefix}NRuns"] = f"{int(table.loc[(SPLITS[MAIN_SPLIT], 'Stress', nn), 'stress runs'])}"
+
+    drop = pd.read_csv(output_dir / f"crisis_regime_drop_one{suffix}.csv", index_col=0).iloc[1:]  # row 0: none dropped
+    gap = drop[f"{nn} minus {linear}"]
+    out[f"{prefix}DropGapMin"] = f"{gap.min():.0f}"
+    out[f"{prefix}DropGapMax"] = f"{gap.max():.0f}"
+    out[f"{prefix}DropNNMin"] = signed(drop[nn].min(), 1)
+    out[f"{prefix}DropNNMax"] = signed(drop[nn].max(), 1)
+    out[f"{prefix}DropNNMaxRun"] = drop[nn].idxmax()
     return out
 
 

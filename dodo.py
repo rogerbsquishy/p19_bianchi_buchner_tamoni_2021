@@ -574,10 +574,19 @@ OUTPUT_FILES = [
         "reconciliation_r2oos.tex",
         "reconciliation_scatter.png",
     ]
-] + [  # the credit-stress extension (#13, #15), quoted in the report
+] + [  # the credit-stress extension (#13, #14, #15), quoted in the report, both samples
     *CRISIS_OUTPUTS,
-    *[OUTPUT_DIR / f"{name}.{ext}" for name in STRESS_REGRESSION_TABLES for ext in ("csv", "tex")],
-    OUTPUT_DIR / "stress_regression.png",
+    *[
+        OUTPUT_DIR / f"{name}{suffix}.{ext}"
+        for name in STRESS_REGRESSION_TABLES + CRISIS_REGIME_OUTPUTS
+        for suffix in ("", "_ext")
+        for ext in ("csv", "tex")
+    ],
+    *[
+        OUTPUT_DIR / f"{name}{suffix}.png"
+        for name in ("stress_regression", "crisis_regime_r2oos")
+        for suffix in ("", "_ext")
+    ],
 ]
 
 

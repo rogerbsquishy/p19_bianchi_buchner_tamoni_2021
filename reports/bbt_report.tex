@@ -241,9 +241,12 @@ important; the stock-market group is absent from our panel.}
 \section{Update}
 
 The update extends the sample through the latest Liu--Wu data, which now
-include the 2022 bond drawdown. It is run by changing
-\texttt{BBT\_SAMPLE\_END} in \texttt{src/settings.py}; its tables will be
-added here by the pipeline.
+include the 2022 bond drawdown. The extended sample has forecast origins
+through 2024:12, the last origin whose 12-month return is observed, and is
+selected with \texttt{--BBT\_SAMPLE=extended}; its files carry an
+\texttt{\_ext} suffix, so the replication above is unchanged. The replication
+tables in this report stay on the paper's sample. The extension below runs
+both of its tests on both samples.
 
 \section{Extension: credit stress and bond return predictability}
 
@@ -351,10 +354,19 @@ episodes. Finally, the benchmark itself is weak under the corrected timing:
 PCA(10) alone has an $R^2_{OOS}$ of $\StressNullRtwoHMMain$\% against the
 historical mean, close to the corrigendum's Table R1.
 
+The extended sample (\StressExtNMonths{} months, through 2024:12) adds
+\RegimeExtNStressAdded{} flagged months, in the late-2018 sell-off, the
+COVID shock of 2020 and mid-2022, and leaves the result unchanged. Adding the flag
+to PCA(10) changes $R^2_{OOS}$ by $\StressExtRtwoVsNullMain$ pp
+($p=\StressExtCWpMain$) and to PCA(3) by $\StressExtRtwoVsNullMainThree$ pp
+($p=\StressExtCWpMainThree$); the smallest of the \StressExtNComparisons{}
+$p$-values is \StressExtMinCWp{}, and the main coefficient is
+$\gamma=\StressExtGammaMain$ pp.
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/stress_regression.png}
-\caption{Test 2. A: change in $R^2_{OOS}$ from adding the flag, against
+\caption{Test 2 on the paper's sample. A: change in $R^2_{OOS}$ from adding the flag, against
 the same model without it, equal-weighted portfolio, with Clark--West
 $p$-values. B: the same for each rule in the sensitivity grid, PCA(10).}
 \label{fig:stress}
@@ -381,22 +393,80 @@ check that drops one stress run at a time, and two robustness splits from
 the 1990s: VIX above 30, and the safe-haven regime (a negative 36-month
 correlation between changes in the VIX and in the 10-year yield).
 
-\textbf{Results pending.} The pre-registration requires the networks'
-replication gap under the corrected timing to be closed or explained first:
-our equal-weight network combination has an EW $R^2_{OOS}$ of
-\NNCombEWOursCorr\% against the published \NNCombEWPaperCorr\%
-(Table~\ref{tab:rec}), so splitting our networks would say little about the
-paper's. The code and its tests are in place
-(\texttt{src/calc\_crisis\_regimes.py}), and the results will be added here.
+The pre-registration required the networks' replication gap under the
+corrected timing to be closed or explained first: our equal-weight network
+combination has an EW $R^2_{OOS}$ of \NNCombEWOursCorr\% against the
+published \NNCombEWPaperCorr\% (Table~\ref{tab:rec}). That gap was explained
+rather than closed (issue \#7): every yields-only network
+falls short in the same way, most at the 2-year maturity, so it is not seed
+noise and not the macro panel. Test 1 was run after that, without changing
+its design. It describes our networks, which are weaker than the paper's.
+
+\begin{table}[H]
+\centering\small
+\caption{Test 1, main split: $R^2_{OOS}$ (\%) against the historical mean,
+equal-weighted portfolio. Each forecast is labelled by the flag at its
+origin; both models are scored on the same months.}
+\label{tab:regimes}
+\begin{tabular}{llrrrr}
+\toprule
+Sample & Months & Count (runs) & Network combination & PCA(10) & Difference (pp) \\
+\midrule
+\OOSStart{}--\SampleEnd{} & Stress & \RegimeNStress{} (\RegimeNRuns{}) & $\RegimeNNStress$ & $\RegimeLinStress$ & $\RegimeGapStress$ \\
+ & Normal & \RegimeNNormal{} & $\RegimeNNNormal$ & $\RegimeLinNormal$ & $\RegimeGapNormal$ \\
+\OOSStart{}--2024:12 & Stress & \RegimeExtNStress{} (\RegimeExtNRuns{}) & $\RegimeExtNNStress$ & $\RegimeExtLinStress$ & $\RegimeExtGapStress$ \\
+ & Normal & \RegimeExtNNormal{} & $\RegimeExtNNNormal$ & $\RegimeExtLinNormal$ & $\RegimeExtGapNormal$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The networks' edge over the linear benchmark is larger in credit-stress
+months on both samples (Table~\ref{tab:regimes}), and it stays positive
+whichever single stress run is dropped: between \RegimeDropGapMin{} and
+\RegimeDropGapMax{} pp on the paper's sample, and between
+\RegimeExtDropGapMin{} and \RegimeExtDropGapMax{} pp on the extended one.
+But the larger edge comes from the linear model breaking down in stress,
+not from the networks forecasting stress months well. The networks' own
+$R^2_{OOS}$ is lower in stress months than in normal months on both
+samples, and it depends on single episodes: dropping one run moves it
+between $\RegimeDropNNMin$\% and $\RegimeDropNNMax$\% on the paper's sample
+(the high end without \RegimeDropNNMaxRun{}), and dropping
+\RegimeExtDropNNMaxRun{} (COVID) alone raises it from $\RegimeExtNNStress$\%
+to $\RegimeExtDropNNMax$\% on the extended one.
+
+The robustness splits do not support a stress-specific edge. When the VIX
+is above 30, the difference is smaller than in other months on the paper's
+sample ($\RegimeVixGapStress$ vs.\ $\RegimeVixGapNormal$ pp) and reverses on
+the extended sample ($\RegimeExtVixGapStress$ vs.\ $\RegimeExtVixGapNormal$
+pp). The safe-haven split is mixed ($\RegimeSafeGapStress$ vs.\
+$\RegimeSafeGapNormal$ pp in and out of the regime on the paper's sample,
+$\RegimeExtSafeGapStress$ vs.\ $\RegimeExtSafeGapNormal$ pp on the extended
+one). We read Test 1 as relative robustness: in credit stress our networks
+degrade much less than the linear forward-rate regression, which fits Test
+2's finding that the linear model gains nothing from knowing about stress.
+It is not evidence that the networks forecast crises well.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
+\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos_ext.png}
+\caption{Test 1: $R^2_{OOS}$ of the network combination and PCA(10) in
+stress and normal months for the main split and the two robustness splits,
+equal-weighted portfolio. Top: the paper's sample; bottom: the extended
+sample.}
+\label{fig:regimes}
+\end{figure}
 
 \subsection{Limitations}
 
-Both tests currently cover the paper's sample, \OOSStart{} to
-\SampleEnd{}. The pre-registration plans the longer sample through 2024,
-which adds the 2020 and 2022 episodes; Test 2 will be rerun on it once the
-sample is extended, and every number in this section will update with it.
-With about a dozen stress runs, the results are robustness evidence, not
-proof that predictability depends on credit stress.
+Even on the extended sample, the tests rest on \RegimeExtNRuns{} separate
+stress runs (\RegimeExtNStress{} months), so the results are robustness
+evidence, not proof that predictability depends on credit stress. Test 1
+describes our networks, which are weaker than the paper's under the
+corrected timing, and no significance test was pre-registered for the
+difference between regimes, so its results are descriptive. The flag rule
+was chosen after comparing rules on the same listed episodes; the
+sensitivity grid is reported in full to limit what that choice can do.
 
 \bibliographystyle{jpe}
 \bibliography{bibliography}
