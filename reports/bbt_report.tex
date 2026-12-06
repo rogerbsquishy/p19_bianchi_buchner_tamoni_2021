@@ -260,6 +260,7 @@ depends on it. Both tests were written down in a pre-registration
 (\texttt{docs\_src/CRISIS\_PREREG.md}) and committed before either was run.
 
 \subsection{A real-time credit-stress flag}
+\label{sec:flag}
 
 The flag uses the spread between Moody's Baa corporate yield and the 10-year
 Treasury yield (FRED \texttt{BAA10YM}). Month $t$ is flagged when the
@@ -272,7 +273,9 @@ $t$ never changes the flag at $t$. From 1971 to 2025 the flag is on in
 
 We chose this rule after comparing \CrisisNRules{} candidate rules against a
 list of stress episodes written down before any rule was run, and we disclose
-that choice. To limit what it can do, every Test 2 result is reported next to
+that choice (Table~\ref{tab:rules} in Appendix~\ref{app:extension}). Scored
+only on the years before 1989, so without the period the tests use, it still
+catches all three pre-1989 episodes. To limit what it can do, every Test 2 result is reported next to
 a grid of nine nearby rules (1-, 3- and 6-month changes $\times$ 85th, 90th
 and 95th percentiles).
 
@@ -315,6 +318,7 @@ flag was on during each.}
 \end{table}
 
 \subsection{Test 1: forecast performance in stress and normal months}
+\label{sec:test1}
 
 Test 1 asks whether the networks' edge over the linear benchmark holds
 during credit stress. It splits the existing out-of-sample forecasts of the
@@ -355,7 +359,7 @@ Sample & Months & Count (runs) & Network combination & PCA(10) & Difference (pp)
 
 The networks' edge over the linear benchmark is larger in credit-stress
 months on both samples (Table~\ref{tab:regimes}), and it stays positive
-whichever single stress run is dropped: between \RegimeDropGapMin{} and
+whichever single stress run is dropped (Table~\ref{tab:drop-one}): between \RegimeDropGapMin{} and
 \RegimeDropGapMax{} pp on the paper's sample, and between
 \RegimeExtDropGapMin{} and \RegimeExtDropGapMax{} pp on the extended one.
 But the larger edge comes from the linear model breaking down in stress,
@@ -443,7 +447,7 @@ to PCA(10) changes $R^2_{OOS}$ by $\StressExtRtwoVsNullMain$ pp
 ($p=\StressExtCWpMain$) and to PCA(3) by $\StressExtRtwoVsNullMainThree$ pp
 ($p=\StressExtCWpMainThree$); the smallest of the \StressExtNComparisons{}
 $p$-values is \StressExtMinCWp{}, and the main coefficient is
-$\gamma=\StressExtGammaMain$ pp.
+$\gamma=\StressExtGammaMain$ pp (Table~\ref{tab:stress-coef}, right).
 
 Together, the two tests say that the networks' advantage in credit stress
 is not something a simple stress adjustment to the linear benchmark can
@@ -464,11 +468,11 @@ grid, PCA(10).}
 
 \begin{table}[H]
 \centering\small
-\caption{Test 2: the flag's average coefficient $\gamma$ and the
-Clark--West $p$-value of each pre-registered comparison, equal-weighted
-portfolio.}
+\caption{Test 2 on both samples: the change in $R^2_{OOS}$ from adding the
+flag, its Clark--West $p$-value and the flag's average coefficient $\gamma$,
+for each pre-registered comparison, equal-weighted portfolio.}
 \label{tab:stress-coef}
-\resizebox{\textwidth}{!}{\input{\outdir/stress_regression_coefficients.tex}}
+\resizebox{\textwidth}{!}{\input{\outdir/stress_regression_both.tex}}
 \end{table}
 
 \subsection{Limitations}
@@ -484,5 +488,31 @@ sensitivity grid is reported in full to limit what that choice can do.
 
 \bibliographystyle{jpe}
 \bibliography{bibliography}
+
+\appendix
+\section{Additional results for the extension}
+\label{app:extension}
+
+Table~\ref{tab:rules} compares the credit-stress flag with the other rules we
+considered before choosing it (Section~\ref{sec:flag}). Table~\ref{tab:drop-one} repeats
+the main split of Test 1 leaving out one stress run at a time (Section~\ref{sec:test1}).
+
+\begin{table}[H]
+\centering\small
+\caption{The candidate stress rules, scored against the episodes listed
+before any rule was run (Table~\ref{tab:crisis-episodes}). The first row is
+the rule we use.}
+\label{tab:rules}
+\resizebox{\textwidth}{!}{\input{\outdir/crisis_rule_summary.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Test 1, main split, dropping one stress run at a time:
+$R^2_{OOS}$ (\%) in credit-stress months against the historical mean,
+equal-weighted portfolio.}
+\label{tab:drop-one}
+\input{\outdir/crisis_regime_drop_one_both.tex}
+\end{table}
 
 \end{document}

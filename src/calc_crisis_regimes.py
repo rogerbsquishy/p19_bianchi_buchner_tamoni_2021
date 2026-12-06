@@ -33,8 +33,12 @@ Outputs (``OUTPUT_DIR``):
   with month and run counts.
 - ``crisis_regime_drop_one.csv/.tex``: equal-weighted portfolio R2OOS in
   stress months, dropping one stress run at a time.
-- ``crisis_regime_r2oos.png`` (``--figure``, after both samples have run):
-  equal-weighted portfolio R2OOS by regime for each split, one row per sample.
+With ``--both-samples``, after both samples have run, it builds the report's
+outputs that cover both:
+
+- ``crisis_regime_r2oos.png``: equal-weighted portfolio R2OOS by regime for
+  each split, one row per sample.
+- ``crisis_regime_drop_one_both.csv/.tex``: the drop-one table of both samples.
 
 With ``--BBT_SAMPLE=extended`` it splits the extended sample's forecasts
 (origins through 2024-12, from the committed extension cache) and every output
@@ -42,9 +46,10 @@ file name ends in ``_ext``, so the paper-sample results are never overwritten:
 
     python src/calc_crisis_regimes.py                         # 1989-2017
     python src/calc_crisis_regimes.py --BBT_SAMPLE=extended   # 1989-2024
-    python src/calc_crisis_regimes.py --figure                # the report figure, both samples
+    python src/calc_crisis_regimes.py --both-samples          # the report's figure and drop-one table
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -76,6 +81,7 @@ PANEL_TITLES = {"Credit stress (main)": "Credit Stress (Main)",
                 "Safe-haven regime (from 1993)": "Safe-Haven Regime (from 1993)"}
 FIGURE_ROWS = {"": "Regime-Dependent Forecasting Performance: Original Sample (1989–2017)",
                "_ext": "Regime-Dependent Forecasting Performance: Extended Sample (1989–2024)"}
+SAMPLE_LABELS = {"": "1989:01–2017:12", "_ext": "1989:01–2024:12"}  # as in the report's tables
 
 # Notes printed under each LaTeX table
 TABLE_NOTES = {"crisis_regime_r2oos": ("R2OOS in percent against the historical mean, on the same realized dates "
@@ -86,7 +92,12 @@ TABLE_NOTES = {"crisis_regime_r2oos": ("R2OOS in percent against the historical 
                                        "evidence, not proof of regime dependence."),
                "crisis_regime_drop_one": ("Equal-weighted portfolio R2OOS (percent) in credit-stress months, "
                                           "leaving out one stress run at a time. If one run drives the result, "
-                                          "the gap changes sign or shrinks sharply when that run is left out.")}
+                                          "the gap changes sign or shrinks sharply when that run is left out."),
+               "crisis_regime_drop_one_both": ("$R^2_{OOS}$ in percent against the historical mean, "
+                                               "equal-weighted portfolio, in credit-stress months, leaving out one "
+                                               "stress run (all of its months) at a time. The first row of each "
+                                               "sample keeps every run. Difference: network combination minus "
+                                               "PCA(10), in percentage points.")}
 
 
 ########################################################
@@ -248,11 +259,39 @@ def plot_regime_r2(regime_tables, path, column="EW"):
     plt.close(fig)
 
 
-def plot_both_samples(column="EW"):
+def drop_one_both_samples(drop_one_tables):
     """
-    Draw the report's Test 1 figure from the saved tables of both samples, one row per sample.
+    Stack the drop-one tables of both samples into the report's table, one block of rows per sample.
 
-    Run after ``main`` has saved ``crisis_regime_r2oos.csv`` and ``crisis_regime_r2oos_ext.csv``.
+    Args:
+        drop_one_tables (dict): Sample label -> table from ``r2_dropping_each_run``, as saved by ``main``.
+
+    Returns:
+        pd.DataFrame: Indexed by (sample, run dropped); stress months left, both models' R2OOS and the difference.
+
+    >>> table = pd.DataFrame({"Network combination": [3.0, 5.0], "PCA(10)": [-160.0, -100.0],
+    ...                       "Network combination minus PCA(10)": [163.0, 105.0], "stress months left": [32, 29]},
+    ...                      index=pd.Index(["None", "2008-09 to 2009-01"], name="run dropped"))
+    >>> drop_one_both_samples({"1989:01–2017:12": table}).index.tolist()
+    [('1989:01–2017:12', 'None (all runs kept)'), ('1989:01–2017:12', '2008:09–2009:01')]
+    """
+    blocks = {}
+    for sample, table in drop_one_tables.items():
+        models = [column for column in table.columns if column in MODELS]
+        gap = table.drop(columns=models + ["stress months left"]).iloc[:, 0]
+        block = table[["stress months left", *models]].assign(**{"difference (pp)": gap})
+        block.index = ["None (all runs kept)" if run == "None" else run.replace("-", ":").replace(" to ", "–")
+                       for run in table.index]
+        block.index.name = "run dropped"
+        blocks[sample] = block
+    return pd.concat(blocks, names=["sample"])
+
+
+def both_samples(column="EW"):
+    """
+    Build the report's Test 1 figure and drop-one table from the saved tables of both samples.
+
+    Run after ``main`` has run on each sample, so both samples' ``crisis_regime_*`` CSV files exist.
 
     Args:
         column (str): Maturity or ``"EW"`` to plot.
@@ -263,6 +302,10 @@ def plot_both_samples(column="EW"):
     tables = {title: pd.read_csv(OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
               for suffix, title in FIGURE_ROWS.items()}
     plot_regime_r2(tables, OUTPUT_DIR / "crisis_regime_r2oos.png", column)
+    drop_one = {label: pd.read_csv(OUTPUT_DIR / f"crisis_regime_drop_one{suffix}.csv", index_col=0,
+                                   keep_default_na=False)  # keep the "None" row's label as text
+                for suffix, label in SAMPLE_LABELS.items()}
+    save_table(drop_one_both_samples(drop_one), "crisis_regime_drop_one_both", float_format="%.1f")
 
 
 def save_table(table, name, float_format="%.2f"):
@@ -280,8 +323,11 @@ def save_table(table, name, float_format="%.2f"):
     table.to_csv(OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.csv")
     frame, keep_index = latex_frame(table)  # one header row, as in the report's other tables
     latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True)
-    if name in TABLE_NOTES:
-        latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
+    latex = re.sub(r"(?<= )-(?=\d)", "$-$", latex)  # a true minus sign on negative numbers, as in the report
+    if name in TABLE_NOTES:  # a threeparttable, so the note wraps at the table's width
+        note = TABLE_NOTES[name]
+        notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"
+        latex = f"\\begin{{threeparttable}}\n{latex}{notes}\\end{{threeparttable}}\n"
     (OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.tex").write_text(latex)
 
 
@@ -322,7 +368,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if "--figure" in sys.argv:  # lower case, so settings.py leaves it alone
-        plot_both_samples()
+    if "--both-samples" in sys.argv:  # lower case, so settings.py leaves it alone
+        both_samples()
     else:
         main()

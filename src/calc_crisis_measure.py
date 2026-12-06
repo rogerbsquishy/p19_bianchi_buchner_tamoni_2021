@@ -45,6 +45,8 @@ Outputs (``OUTPUT_DIR``):
   flag: average VIX in flagged and other months, the correlation of the spread
   with VIX, the share of flagged months in NBER recessions, and the listed
   episodes the flag catches outside recessions.
+- ``crisis_rule_summary.csv/.tex``: the report's appendix table, the rule
+  comparison's main columns with the pre-1989 check next to each rule.
 - ``crisis_pre1989_choice.csv/.tex``: every rule scored only on the years
   before the out-of-sample period, so the choice of rule does not rest on the
   period the tests use.
@@ -108,7 +110,17 @@ TABLE_NOTES = {"crisis_episodes": ("Episodes were listed before any rule was run
                "crisis_validation": ("VIX (FRED VIXCLS) starts in 1990, so the VIX rows cover 1990 onward. A "
                                      "sanity check, not proof: the flag and VIX both rise in market stress."),
                "crisis_pre1989_choice": (f"Every rule scored only on the years before {OOS_START[:4]}, so the "
-                                         "choice of rule does not rest on the period the tests use.")}
+                                         "choice of rule does not rest on the period the tests use."),
+               "crisis_rule_summary": (SELECTION_NOTE + " \\emph{Flagged}: share of all months flagged. "
+                                       "\\emph{In recessions}: share of flagged months in NBER recessions. "
+                                       "\\emph{VIX}: average VIX in flagged months (1990 onward). \\emph{OOS "
+                                       f"months}}: flagged forecast origins from {OOS_START[:4]} to 2017, with the "
+                                       "number of separate runs in brackets. \\emph{Episodes caught}: listed "
+                                       "episodes with the flag on (of those with data). \\emph{Pre-1989 caught}: "
+                                       f"the same check using only the years before {OOS_START[:4]}, so it does not "
+                                       "rest on the period the tests use (n/a: no data before then). "
+                                       "The Chicago Fed NFCI is re-estimated every week, so its past values "
+                                       "change; it is kept as a robustness check only.")}
 
 
 ########################################################
@@ -728,6 +740,35 @@ def latex_frame(table):
     return frame, not named
 
 
+def rule_summary(comparison_table, pre_oos_table):
+    """
+    Shorten the rule comparison to the columns the report shows, with the pre-1989 check next to each rule.
+
+    Args:
+        comparison_table (pd.DataFrame): One row per candidate rule, as ``main`` builds it from ``summarize_rule``.
+        pre_oos_table (pd.DataFrame): One row per rule, as ``main`` builds it from ``summarize_rule_before_oos``.
+
+    Returns:
+        pd.DataFrame: One row per candidate rule, in the order of ``comparison_table``.
+    """
+    rules = comparison_table
+    oos_months = rules.filter(like="OOS months flagged").iloc[:, 0]  # the paper sample's out-of-sample period
+    oos_runs = rules.filter(like="OOS runs").iloc[:, 0]
+    pre_caught, pre_share = pre_oos_table.iloc[:, 0], pre_oos_table.iloc[:, 1]
+    n_pre = pre_oos_table.columns[0].split("of ")[-1].rstrip(")")  # "pre-1989 episodes flagged (of 3)" -> "3"
+    summary = pd.DataFrame(
+        {"flagged (%)": 100 * rules["share of months flagged"].astype(float),
+         "in recessions (%)": 100 * rules["share of flags in recessions"].astype(float),
+         "VIX": rules["VIX in flagged months"].astype(float),
+         "OOS months (runs)": [f"{int(m)} ({int(r)})" for m, r in zip(oos_months, oos_runs)],
+         "episodes caught": [f"{int(n) - int(missed)} of {int(n)}"
+                             for n, missed in zip(rules["episodes with data"], rules["episodes missed"])],
+         "pre-1989 caught": ["n/a" if pd.isna(pre_share[rule]) else f"{int(pre_caught[rule])} of {n_pre}"
+                             for rule in rules.index]},
+        index=rules.index)
+    return summary
+
+
 def save_table(table, name, float_format="%.2f", column_format=None):
     """
     Save a table as CSV and LaTeX in ``OUTPUT_DIR``, with its note (if any) under the LaTeX table.
@@ -803,6 +844,9 @@ def main():
     pre_oos_table = pre_oos_table.sort_values([episodes_flagged_col, outside_col], ascending=[False, True])
     pre_oos_table.index.name = "rule"
     save_table(pre_oos_table, "crisis_pre1989_choice")
+
+    # 6. The report's summary of the candidate rules: steps 3 and 5 side by side
+    save_table(rule_summary(comparison_table, pre_oos_table), "crisis_rule_summary", float_format="%.1f")
 
     plot_crisis_measure(dataset, OUTPUT_DIR / "crisis_measure.png")
 

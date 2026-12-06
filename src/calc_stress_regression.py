@@ -38,6 +38,8 @@ Outputs (``OUTPUT_DIR``):
 - ``stress_regression_by_maturity.csv/.tex``: every comparison and maturity.
 - ``stress_regression_coefficients.csv/.tex``: the flag's coefficient and the
   Clark-West p-value for every comparison, equal-weighted portfolio.
+- ``stress_regression_both.csv/.tex`` (``--both-samples``, after both samples
+  have run): the report's table, both samples side by side.
 - ``stress_regression.png``: gains against the null model, main comparisons
   and the sensitivity grid.
 
@@ -46,6 +48,7 @@ forecasts (origins through 2024-12) and every output file name ends in ``_ext``,
 so the paper-sample results are never overwritten.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -121,6 +124,14 @@ TABLE_NOTES = {"stress_regression_r2oos": ("Equal-weighted bond portfolio. R2OOS
                "stress_regression_by_maturity": ("R2OOS in percent; Clark-West p-value of the adjusted model "
                                                  "against the null model."),
                "stress_regression_coefficients": COEF_NOTE}
+SAMPLE_LABELS = {"": "1989:01–2017:12", "_ext": "1989:01–2024:12"}  # as in the report's tables
+BOTH_SAMPLES_NOTE = ("Equal-weighted bond portfolio. $\\Delta R^2_{OOS}$: out-of-sample $R^2$ of the model with "
+                     "the flag minus that of the same regression without it, in percentage points; positive values "
+                     "mean the flag improves the forecasts. \\emph{CW p}: one-sided Clark--West test of the same "
+                     "comparison (Newey--West, 12 lags). $\\gamma$: the flag's fitted coefficient in percentage "
+                     "points of annual excess return, averaged over forecast origins; the interaction model has no "
+                     "comparable coefficient. NBER dates are announced months later, which favours the recession "
+                     "dummy.")
 
 
 ########################################################
@@ -370,5 +381,102 @@ def main():
         print(coefficients.join(ew_scores["Clark-West p"]).to_string())
 
 
+def signed_math(value, digits=2):
+    """
+    Format a number for a LaTeX table with a true minus sign, or blank if missing.
+
+    Args:
+        value (float): Number to format.
+        digits (int): Decimal places.
+
+    Returns:
+        str: e.g. ``"$-1.16$"``, ``"$0.42$"`` or ``""``.
+
+    >>> signed_math(-1.1637), signed_math(0.4), signed_math(float("nan"))
+    ('$-1.16$', '$0.40$', '')
+    """
+    return "" if pd.isna(value) else f"${value:.{digits}f}$"
+
+
+def both_samples_table(scores, coefficients):
+    """
+    Put both samples' Test 2 results side by side: gain against the null model, Clark-West p and coefficient.
+
+    Args:
+        scores (dict): Sample label -> ``stress_regression_r2oos`` table (indexed by group and comparison).
+        coefficients (dict): Sample label -> ``stress_regression_coefficients`` table, same index.
+
+    Returns:
+        pd.DataFrame: Indexed by (group, comparison); columns (sample, statistic).
+    """
+    blocks = {sample: pd.DataFrame({"R2 vs. null": scores[sample]["R2 vs. null"],
+                                    "Clark-West p": scores[sample]["Clark-West p"],
+                                    "flag coef (pp)": coefficients[sample]["flag coef (pp)"]})
+              for sample in scores}
+    return pd.concat(blocks, axis=1, names=["sample", "statistic"])
+
+
+def both_samples_latex(table):
+    """
+    Write the two-sample Test 2 table as LaTeX: one block of columns per sample, with the note under it.
+
+    The sensitivity-grid rows are shortened to their rule, since every one of them is "PCA(10) + rule vs. PCA(10)".
+
+    Args:
+        table (pd.DataFrame): Output of ``both_samples_table``.
+
+    Returns:
+        str: A ``threeparttable`` holding the tabular and its note.
+    """
+    samples = list(table.columns.get_level_values("sample").unique())
+    header = " & ".join(f"\\multicolumn{{3}}{{c}}{{{sample}}}" for sample in samples)
+    rules = "".join(f"\\cmidrule(lr){{{3 + 3 * i}-{5 + 3 * i}}}" for i in range(len(samples)))
+    stats = " & ".join(["$\\Delta R^2_{OOS}$ (pp) & CW $p$ & $\\gamma$ (pp)"] * len(samples))
+    lines = ["\\begin{threeparttable}", f"\\begin{{tabular}}{{ll{'rrr' * len(samples)}}}", "\\toprule",
+             f" & & {header} \\\\", rules, f"Group & Comparison & {stats} \\\\", "\\midrule"]
+    previous_group = None
+    for (group, comparison), row in table.iterrows():
+        if group == "Sensitivity grid":
+            comparison = comparison.removeprefix("PCA(10) + ").removesuffix(" vs. PCA(10)")
+            group_label = "Sensitivity grid, PCA(10)"
+        else:
+            group_label = group
+        cells = []
+        for sample in samples:
+            cells += [signed_math(row[(sample, "R2 vs. null")]), f"{row[(sample, 'Clark-West p')]:.2f}",
+                      signed_math(row[(sample, "flag coef (pp)")])]
+        label = group_label if group != previous_group else ""
+        lines.append(" & ".join([label, comparison.replace("%", "\\%"), *cells]) + " \\\\")
+        previous_group = group
+    lines += ["\\bottomrule", "\\end{tabular}", "\\begin{tablenotes}\\footnotesize",
+              f"\\item \\textit{{Note:}} {BOTH_SAMPLES_NOTE}", "\\end{tablenotes}", "\\end{threeparttable}", ""]
+    return "\n".join(lines)
+
+
+def both_samples():
+    """
+    Build the report's Test 2 table from the saved results of both samples.
+
+    Run after ``main`` has run on each sample, so both samples' ``stress_regression_*`` CSV files exist.
+
+    Args:
+        None
+
+    Returns:
+        None
+    """
+    def read(name, suffix):
+        return pd.read_csv(OUTPUT_DIR / f"{name}{suffix}.csv", index_col=[0, 1])
+
+    scores = {label: read("stress_regression_r2oos", suffix) for suffix, label in SAMPLE_LABELS.items()}
+    coefficients = {label: read("stress_regression_coefficients", suffix) for suffix, label in SAMPLE_LABELS.items()}
+    table = both_samples_table(scores, coefficients)
+    table.to_csv(OUTPUT_DIR / "stress_regression_both.csv")
+    (OUTPUT_DIR / "stress_regression_both.tex").write_text(both_samples_latex(table))
+
+
 if __name__ == "__main__":
-    main()
+    if "--both-samples" in sys.argv:  # lower case, so settings.py leaves it alone
+        both_samples()
+    else:
+        main()

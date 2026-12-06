@@ -321,14 +321,17 @@ may be null:
 stress adjustment to the linear benchmark can reproduce.
 
 **Run it.** `doit crisis_measure stress_regression stress_regression_ext
-crisis_regimes crisis_regimes_ext crisis_regimes_figure` (all part of a plain
-`doit`). Outputs in
+crisis_regimes crisis_regimes_ext stress_regression_both crisis_regimes_both`
+(all part of a plain `doit`). Outputs in
 `_output/`, with an `_ext` suffix for the extended sample:
 - `crisis_*.csv/.tex` and `crisis_measure.png`: the flag, its validation, the
   rule comparison and the grid;
 - `stress_regression_*.csv/.tex` and `stress_regression.png`: Test 2;
 - `crisis_regime_*.csv/.tex` and `crisis_regime_r2oos.png` (both samples in
-  one figure): Test 1.
+  one figure): Test 1;
+- `stress_regression_both`, `crisis_regime_drop_one_both` and
+  `crisis_rule_summary` (`.csv/.tex`): the report's two-sample tables and the
+  appendix table of candidate rules.
 
 **Limitations.** Even through 2024 the tests rest on 15 separate stress runs,
 so the results are robustness evidence, not proof. Test 1 describes our
