@@ -75,12 +75,10 @@ SPLITS = {"credit_stress_flag": "Credit stress (main)",
           "safe_haven_regime": "Safe-haven regime (from 1993)"}
 MAIN_SPLIT = "credit_stress_flag"
 
-# Figure titles: each split's panel title, and the row title for each sample (file suffix -> title)
-PANEL_TITLES = {"Credit stress (main)": "Credit Stress (Main)",
-                "VIX > 30 (from 1990)": "VIX > 30 (from 1990)",
-                "Safe-haven regime (from 1993)": "Safe-Haven Regime (from 1993)"}
-FIGURE_ROWS = {"": "Regime-Dependent Forecasting Performance: Original Sample (1989–2017)",
-               "_ext": "Regime-Dependent Forecasting Performance: Extended Sample (1989–2024)"}
+# Panel titles in the Test 1 figure, by split label (the tables keep the split labels)
+PANEL_TITLES = {"Credit stress (main)": "Credit Stress (Main Specification)",
+                "VIX > 30 (from 1990)": "Elevated Equity Market Volatility (VIX > 30)",
+                "Safe-haven regime (from 1993)": "Treasury Safe-Haven Regime"}
 SAMPLE_LABELS = {"": "1989:01–2017:12", "_ext": "1989:01–2024:12"}  # as in the report's tables
 
 # Notes printed under each LaTeX table
@@ -92,12 +90,7 @@ TABLE_NOTES = {"crisis_regime_r2oos": ("R2OOS in percent against the historical 
                                        "evidence, not proof of regime dependence."),
                "crisis_regime_drop_one": ("Equal-weighted portfolio R2OOS (percent) in credit-stress months, "
                                           "leaving out one stress run at a time. If one run drives the result, "
-                                          "the gap changes sign or shrinks sharply when that run is left out."),
-               "crisis_regime_drop_one_both": ("$R^2_{OOS}$ in percent against the historical mean, "
-                                               "equal-weighted portfolio, in credit-stress months, leaving out one "
-                                               "stress run (all of its months) at a time. The first row of each "
-                                               "sample keeps every run. Difference: network combination minus "
-                                               "PCA(10), in percentage points.")}
+                                          "the gap changes sign or shrinks sharply when that run is left out.")}
 
 
 ########################################################
@@ -210,11 +203,11 @@ def plot_regime_r2(regime_tables, path, column="EW"):
     """
     Bar chart of R2OOS by regime and model: one row of panels per sample, one panel per split.
 
-    Each row is titled "(a) ...", "(b) ..." by its key, and the models share one legend, top right. The figure
-    has no overall title: like the replication figures, it is titled by its caption in the report.
+    Rows are labelled "(a)", "(b)", ... in order, and the models share one legend, top right. The figure has no
+    titles beyond that: like the replication figures, it is described by its caption in the report.
 
     Args:
-        regime_tables (dict): Row title -> R2OOS table indexed by (split, regime, model), as saved by ``main``.
+        regime_tables (dict): Sample label -> R2OOS table indexed by (split, regime, model), as saved by ``main``.
         path (Path): Where to save the PNG.
         column (str): Maturity or ``"EW"`` to plot.
 
@@ -236,10 +229,10 @@ def plot_regime_r2(regime_tables, path, column="EW"):
 
     fig = plt.figure(figsize=(11, 4.1 * n_rows))
     rows = np.atleast_1d(fig.subfigures(n_rows, 1))
-    for letter, row_fig, (row_title, table) in zip("abcdefgh", rows, regime_tables.items()):
+    for letter, row_fig, table in zip("abcdefgh", rows, regime_tables.values()):
         row_axes = row_fig.subplots(1, len(splits), sharey=True)
         row_fig.subplots_adjust(left=0.08, right=0.98, top=0.82, bottom=0.17, wspace=0.08)
-        row_fig.suptitle(f"({letter}) {row_title}", x=0.08, y=0.97, ha="left", va="top", fontsize=11)
+        row_fig.suptitle(f"({letter})", x=0.08, y=0.97, ha="left", va="top", fontsize=11)  # the caption names it
         for ax, split in zip(row_axes, splits):
             for i, (model, color) in enumerate(zip(models, colors)):
                 values = [table.loc[(split, regime, model), column] for regime in regimes]
@@ -248,7 +241,7 @@ def plot_regime_r2(regime_tables, path, column="EW"):
             months = [int(table.loc[(split, regime, models[0]), "months"]) for regime in regimes]
             ax.set_xticks(np.arange(len(regimes)), [f"{regime}\n({n} months)" for regime, n in zip(regimes, months)])
             ax.axhline(0, color="black", lw=0.8)
-            ax.set_title(PANEL_TITLES.get(split, split), loc="left", fontsize=10)
+            ax.set_title(PANEL_TITLES.get(split, split), loc="center", fontsize=10)
             ax.grid(axis="y", alpha=0.3)
         row_axes[0].set_ylabel("Out-of-sample R² (%)")
     handles, labels = row_axes[0].get_legend_handles_labels()
@@ -267,22 +260,22 @@ def drop_one_both_samples(drop_one_tables):
         drop_one_tables (dict): Sample label -> table from ``r2_dropping_each_run``, as saved by ``main``.
 
     Returns:
-        pd.DataFrame: Indexed by (sample, run dropped); stress months left, both models' R2OOS and the difference.
+        pd.DataFrame: Indexed by (sample, episode excluded); stress months left, both models' R2OOS and the gap.
 
     >>> table = pd.DataFrame({"Network combination": [3.0, 5.0], "PCA(10)": [-160.0, -100.0],
     ...                       "Network combination minus PCA(10)": [163.0, 105.0], "stress months left": [32, 29]},
     ...                      index=pd.Index(["None", "2008-09 to 2009-01"], name="run dropped"))
     >>> drop_one_both_samples({"1989:01–2017:12": table}).index.tolist()
-    [('1989:01–2017:12', 'None (all runs kept)'), ('1989:01–2017:12', '2008:09–2009:01')]
+    [('1989:01–2017:12', 'None'), ('1989:01–2017:12', '2008:09–2009:01')]
     """
     blocks = {}
     for sample, table in drop_one_tables.items():
         models = [column for column in table.columns if column in MODELS]
         gap = table.drop(columns=models + ["stress months left"]).iloc[:, 0]
         block = table[["stress months left", *models]].assign(**{"difference (pp)": gap})
-        block.index = ["None (all runs kept)" if run == "None" else run.replace("-", ":").replace(" to ", "–")
-                       for run in table.index]
-        block.index.name = "run dropped"
+        block = block.rename(columns={"stress months left": "stress months"})
+        block.index = ["None" if run == "None" else run.replace("-", ":").replace(" to ", "–") for run in table.index]
+        block.index.name = "episode excluded"
         blocks[sample] = block
     return pd.concat(blocks, names=["sample"])
 
@@ -300,7 +293,7 @@ def both_samples(column="EW"):
         None
     """
     tables = {title: pd.read_csv(OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
-              for suffix, title in FIGURE_ROWS.items()}
+              for suffix, title in SAMPLE_LABELS.items()}
     plot_regime_r2(tables, OUTPUT_DIR / "crisis_regime_r2oos.png", column)
     drop_one = {label: pd.read_csv(OUTPUT_DIR / f"crisis_regime_drop_one{suffix}.csv", index_col=0,
                                    keep_default_na=False)  # keep the "None" row's label as text

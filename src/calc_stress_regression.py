@@ -54,7 +54,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calc_crisis_measure import find_flagged_runs, grid_column_name, latex_frame
+from calc_crisis_measure import find_flagged_runs, grid_column_name, latex_frame, latex_text
 from evaluate_oos import build_common_sample, clark_west_pvalue, r2_oos, with_ew
 from settings import config
 
@@ -96,14 +96,14 @@ COMPARISONS = {("Main", "PCA(10) + stress vs. PCA(10)"): ("PCA10_fwd_stress", "P
                   for m in GRID_CHANGE_MONTHS for q in GRID_QUANTILES},
                ("Secondary", "PCA(3) + stress + stress x factors vs. PCA(3)"): ("PCA3_fwd_stress_x", "PCA3_fwd")}
 
-# Shorter bar labels for the figure, by adjusted model, long ones on two lines. The x-axis already says each bar is
-# measured against the same model without the flag, so the null model is not repeated.
-FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10) + credit stress",
-                 "PCA3_fwd_stress": "PCA(3) + credit stress",
-                 "PCA10_fwd_nber_stress": "PCA(10) + recession control\n+ credit stress",
-                 "PCA3_fwd_nber_stress": "PCA(3) + recession control\n+ credit stress",
-                 "PCA10_fwd_baa_aaa": "PCA(10) + alternative\ncredit stress (Baa–Aaa)",
-                 "PCA3_fwd_stress_x": "PCA(3) + credit stress\n+ factor interactions"}
+# Bar labels for the figure, by adjusted model, stacked one term per line so the label column stays narrow.
+# The x-axis already says each bar is measured against the same model without the indicator.
+FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10)\n+ credit stress",
+                 "PCA3_fwd_stress": "PCA(3)\n+ credit stress",
+                 "PCA10_fwd_nber_stress": "PCA(10)\n+ recession control\n+ credit stress",
+                 "PCA3_fwd_nber_stress": "PCA(3)\n+ recession control\n+ credit stress",
+                 "PCA10_fwd_baa_aaa": "PCA(10)\n+ alternative credit\nstress (Baa–Aaa)",
+                 "PCA3_fwd_stress_x": "PCA(3)\n+ credit stress\n+ factor interactions"}
 
 COEF_NOTE = ("Equal-weighted bond portfolio. \\emph{flag coef (pp)}: the flag's fitted coefficient in percentage "
              "points of annual excess return, averaged over forecast origins (each from that origin's training "
@@ -125,13 +125,13 @@ TABLE_NOTES = {"stress_regression_r2oos": ("Equal-weighted bond portfolio. R2OOS
                                                  "against the null model."),
                "stress_regression_coefficients": COEF_NOTE}
 SAMPLE_LABELS = {"": "1989:01–2017:12", "_ext": "1989:01–2024:12"}  # as in the report's tables
-BOTH_SAMPLES_NOTE = ("Equal-weighted bond portfolio. $\\Delta R^2_{OOS}$: out-of-sample $R^2$ of the model with "
-                     "the flag minus that of the same regression without it, in percentage points; positive values "
-                     "mean the flag improves the forecasts. \\emph{CW p}: one-sided Clark--West test of the same "
-                     "comparison (Newey--West, 12 lags). $\\gamma$: the flag's fitted coefficient in percentage "
-                     "points of annual excess return, averaged over forecast origins; the interaction model has no "
-                     "comparable coefficient. NBER dates are announced months later, which favours the recession "
-                     "dummy.")
+BOTH_SAMPLES_NOTE = ("Equal-weighted bond portfolio. $\\Delta R^2_{OOS}$: $R^2_{OOS}$ of the model with "
+                     "the credit-stress indicator minus that of the same regression without it, in pp; positive "
+                     "values mean the indicator improves the forecasts. \\emph{CW $p$}: one-sided Clark--West "
+                     "$p$-value of the same comparison (Newey--West, 12 lags). $\\gamma$: the indicator's fitted "
+                     "coefficient in pp of annual excess return, averaged over forecast origins; the interaction "
+                     "model has no comparable coefficient. NBER dates are announced months later, which favours "
+                     "the recession dummy.")
 
 
 ########################################################
@@ -283,8 +283,9 @@ def plot_stress_regression(scores, path):
     grid = np.array([[ew.loc[("Sensitivity grid", f"PCA(10) + {m}-month change > {q:.0%} quantile vs. PCA(10)"),
                              "R2 vs. null"] for q in GRID_QUANTILES] for m in GRID_CHANGE_MONTHS])
 
-    fig, (ax_bars, ax_grid) = plt.subplots(1, 2, figsize=(12, 6.2), gridspec_kw={"width_ratios": [1.2, 1]})
-    fig.subplots_adjust(left=0.19, right=0.91, top=0.88, bottom=0.13, wspace=0.34)
+    # Panel (b) is about as wide as it is tall, so the square heatmap fills it and both panel letters line up
+    fig, (ax_bars, ax_grid) = plt.subplots(1, 2, figsize=(12, 4.8), gridspec_kw={"width_ratios": [1, 1.15]})
+    fig.subplots_adjust(left=0.12, right=0.93, top=0.93, bottom=0.17, wspace=0.36)
     labels = [FIGURE_LABELS[model] for model in bars["adjusted model"]][::-1]
     values = bars["R2 vs. null"].to_numpy()[::-1]
     p_values = bars["Clark-West p"].to_numpy()[::-1]
@@ -295,24 +296,27 @@ def plot_stress_regression(scores, path):
                          va="center", ha="left", fontsize=8.5)
     ax_bars.axvline(0, color="black", lw=0.8)
     ax_bars.set_xlabel("Out-of-sample R² relative to the\nmodel without credit stress (%)")
-    ax_bars.set_title("(a) Incremental Predictive Power of Credit Stress\nacross Model Specifications", loc="left",
-                      fontsize=11)
+    ax_bars.set_title("(a)", loc="left", fontsize=11)
     ax_bars.tick_params(axis="y", labelsize=8.5)
     low, high = min(values.min(), 0), max(values.max(), 0)
     ax_bars.set_xlim(low - 0.08 * (high - low), high + 0.45 * (high - low))  # room on the right for the labels
 
     limit = max(np.abs(grid).max(), 1e-9)
-    image = ax_grid.imshow(grid, cmap="RdBu", vmin=-limit, vmax=limit, aspect="auto")  # fill the panel height
+    image = ax_grid.imshow(grid, cmap="RdBu", vmin=-limit, vmax=limit, aspect="equal")  # square cells
     for i in range(len(GRID_CHANGE_MONTHS)):
         for j in range(len(GRID_QUANTILES)):
             text_color = "white" if abs(grid[i, j]) > 0.6 * limit else "black"  # readable on dark cells
-            ax_grid.text(j, i, f"{grid[i, j]:.1f}", ha="center", va="center", fontsize=9, color=text_color)
+            cell = f"{grid[i, j]:.1f}".replace("-", "−")  # a true minus sign, as on the axes
+            ax_grid.text(j, i, cell, ha="center", va="center", fontsize=9, color=text_color)
     ax_grid.set_xticks(range(len(GRID_QUANTILES)), [f"{round(q * 100)}th" for q in GRID_QUANTILES])
     ax_grid.set_yticks(range(len(GRID_CHANGE_MONTHS)), [f"{m} month{'s' if m > 1 else ''}" for m in GRID_CHANGE_MONTHS])
     ax_grid.set_xlabel("Historical stress threshold (percentile)")
     ax_grid.set_ylabel("Spread widening horizon")
-    ax_grid.set_title("(b) Forecast Performance across\nCredit Stress Definitions", loc="left", fontsize=11)
-    fig.colorbar(image, ax=ax_grid, fraction=0.08, aspect=25, pad=0.04, label="Relative out-of-sample R² (%)")
+    ax_grid.set_title("(b)", loc="left", fontsize=11)
+    from mpl_toolkits.axes_grid1 import make_axes_locatable
+
+    colorbar_ax = make_axes_locatable(ax_grid).append_axes("right", size="5%", pad=0.15)  # as tall as the heatmap
+    fig.colorbar(image, cax=colorbar_ax, label="Relative out-of-sample R² (%)")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -429,7 +433,7 @@ def both_samples_latex(table):
         str: A ``threeparttable`` holding the tabular and its note.
     """
     samples = list(table.columns.get_level_values("sample").unique())
-    header = " & ".join(f"\\multicolumn{{3}}{{c}}{{{sample}}}" for sample in samples)
+    header = " & ".join(f"\\multicolumn{{3}}{{c}}{{{latex_text(sample)}}}" for sample in samples)
     rules = "".join(f"\\cmidrule(lr){{{3 + 3 * i}-{5 + 3 * i}}}" for i in range(len(samples)))
     stats = " & ".join(["$\\Delta R^2_{OOS}$ (pp) & CW $p$ & $\\gamma$ (pp)"] * len(samples))
     lines = ["\\begin{threeparttable}", f"\\begin{{tabular}}{{ll{'rrr' * len(samples)}}}", "\\toprule",
@@ -446,7 +450,7 @@ def both_samples_latex(table):
             cells += [signed_math(row[(sample, "R2 vs. null")]), f"{row[(sample, 'Clark-West p')]:.2f}",
                       signed_math(row[(sample, "flag coef (pp)")])]
         label = group_label if group != previous_group else ""
-        lines.append(" & ".join([label, comparison.replace("%", "\\%"), *cells]) + " \\\\")
+        lines.append(" & ".join([label, latex_text(comparison).replace("%", "\\%"), *cells]) + " \\\\")
         previous_group = group
     lines += ["\\bottomrule", "\\end{tabular}", "\\begin{tablenotes}\\footnotesize",
               f"\\item \\textit{{Note:}} {BOTH_SAMPLES_NOTE}", "\\end{tablenotes}", "\\end{threeparttable}", ""]
