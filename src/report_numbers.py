@@ -211,7 +211,8 @@ def regime_numbers(output_dir, suffix, prefix):
     out[f"{prefix}DropGapMax"] = f"{gap.max():.0f}"
     out[f"{prefix}DropNNMin"] = signed(drop[nn].min(), 1)
     out[f"{prefix}DropNNMax"] = signed(drop[nn].max(), 1)
-    out[f"{prefix}DropNNMaxRun"] = drop[nn].idxmax()
+    first, last = drop[nn].idxmax().split(" to ")  # e.g. "2020-03 to 2020-05" -> 2020:03--2020:05, as in the text
+    out[f"{prefix}DropNNMaxRun"] = f"{first.replace('-', ':')}--{last.replace('-', ':')}"
     return out
 
 

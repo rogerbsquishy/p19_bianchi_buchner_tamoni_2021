@@ -49,7 +49,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calc_crisis_measure import find_flagged_runs
+from calc_crisis_measure import find_flagged_runs, latex_frame
 from evaluate_oos import build_common_sample, r2_oos
 from settings import config
 
@@ -58,8 +58,8 @@ OUTPUT_DIR = Path(config("OUTPUT_DIR"))
 SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")  # "" for the paper sample, "_ext" for the extension
 
 # Pre-registered models (cached forecast names) and the benchmark R2OOS is measured against
-MODELS = {"NN combination": "NNavgEW_macro",  # corrigendum Table R2, equal weight across all networks
-          "Linear forward rates": "PCA10_fwd"}  # OLS on all ten forward rates
+MODELS = {"Network combination": "NNavgEW_macro",  # corrigendum Table R2, equal weight across all networks
+          "PCA(10)": "PCA10_fwd"}  # linear forward-rate benchmark: OLS on all ten forward rates
 BENCHMARK = "HistoricalMean"
 
 # Splits: column of crisis_measure.parquet -> label. The first is the main test.
@@ -186,16 +186,17 @@ def r2_dropping_each_run(sample, labels, column="EW"):
 ########################################################
 ## Figure and output
 ########################################################
-def plot_regime_r2(regime_table, path, column="EW", period=""):
+def plot_regime_r2(regime_table, path, column="EW"):
     """
     Bar chart of R2OOS by regime and model, one panel per split.
+
+    The figure has no overall title: like the replication figures, it is titled by its caption in the report.
 
     Args:
         regime_table (pd.DataFrame): Output of ``main``'s combined table,
             indexed by (split, regime, model).
         path (Path): Where to save the PNG.
         column (str): Maturity or ``"EW"`` to plot.
-        period (str): Forecast origins covered, shown in the subtitle (e.g. ``"1989-01 to 2017-12"``).
 
     Returns:
         None
@@ -211,14 +212,8 @@ def plot_regime_r2(regime_table, path, column="EW", period=""):
     colors = ["tab:blue", "dimgray"]
     bar_width = 0.8 / len(models)
 
-    fig, axes = plt.subplots(1, len(splits), figsize=(11, 4.6), sharey=True)
-    fig.subplots_adjust(left=0.08, right=0.98, top=0.68, bottom=0.18, wspace=0.08)
-    fig.text(0.08, 0.96, "Out-of-Sample R² During Credit Stress and Normal Months",
-             fontsize=13, fontweight="bold", va="top")
-    origins_text = f", forecast origins {period}" if period else ""
-    fig.text(0.08, 0.9, f"Equal-weighted bond portfolio, R² against the historical mean{origins_text}.\n"
-                        "Each forecast is labeled by the flag at its origin month.",
-             fontsize=10, style="italic", color="dimgray", va="top")
+    fig, axes = plt.subplots(1, len(splits), figsize=(11, 4.0), sharey=True)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.8, bottom=0.17, wspace=0.08)
     for ax, split in zip(np.atleast_1d(axes), splits):
         for i, (model, color) in enumerate(zip(models, colors)):
             values = [regime_table.loc[(split, regime, model), column] for regime in regimes]
@@ -227,11 +222,11 @@ def plot_regime_r2(regime_table, path, column="EW", period=""):
         months = [int(regime_table.loc[(split, regime, models[0]), "months"]) for regime in regimes]
         ax.set_xticks(np.arange(len(regimes)), [f"{regime}\n({n} months)" for regime, n in zip(regimes, months)])
         ax.axhline(0, color="black", lw=0.8)
-        ax.set_title(split, loc="left", fontsize=11, fontweight="bold")
+        ax.set_title(split, loc="left", fontsize=11)
         ax.grid(axis="y", alpha=0.3)
-    np.atleast_1d(axes)[0].set_ylabel("R² out of sample (%)")
+    np.atleast_1d(axes)[0].set_ylabel("Out-of-sample R² (%)")
     handles, labels = np.atleast_1d(axes)[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.075, 0.82), ncol=len(models), frameon=False,
+    fig.legend(handles, labels, loc="upper left", bbox_to_anchor=(0.075, 0.99), ncol=len(models), frameon=False,
                fontsize=9.5)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -250,7 +245,8 @@ def save_table(table, name, float_format="%.2f"):
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.csv")
-    latex = table.to_latex(float_format=float_format, na_rep="")
+    frame, keep_index = latex_frame(table)  # one header row, as in the report's other tables
+    latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True)
     if name in TABLE_NOTES:
         latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
     (OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.tex").write_text(latex)
@@ -286,8 +282,7 @@ def main():
     drop_one_table = r2_dropping_each_run(sample, label_origins(origins, crisis_dataset[MAIN_SPLIT]))
     save_table(drop_one_table, "crisis_regime_drop_one")
 
-    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png",
-                   period=f"{origins[0]:%Y-%m} to {origins[-1]:%Y-%m}")
+    plot_regime_r2(regime_table, OUTPUT_DIR / f"crisis_regime_r2oos{SAMPLE_SUFFIX}.png")
 
     with pd.option_context("display.width", 200, "display.precision", 2):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")

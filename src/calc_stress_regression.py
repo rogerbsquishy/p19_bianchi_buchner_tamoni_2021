@@ -51,7 +51,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from calc_crisis_measure import find_flagged_runs, grid_column_name
+from calc_crisis_measure import find_flagged_runs, grid_column_name, latex_frame
 from evaluate_oos import build_common_sample, clark_west_pvalue, r2_oos, with_ew
 from settings import config
 
@@ -95,12 +95,12 @@ COMPARISONS = {("Main", "PCA(10) + stress vs. PCA(10)"): ("PCA10_fwd_stress", "P
 
 # Shorter bar labels for the figure, by adjusted model, long ones on two lines. The x-axis already says each bar is
 # measured against the same model without the flag, so the null model is not repeated.
-FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10) + Credit Stress",
-                 "PCA3_fwd_stress": "PCA(3) + Credit Stress",
-                 "PCA10_fwd_nber_stress": "PCA(10) + Recession Control\n+ Credit Stress",
-                 "PCA3_fwd_nber_stress": "PCA(3) + Recession Control\n+ Credit Stress",
-                 "PCA10_fwd_baa_aaa": "PCA(10) + Alternative\nCredit Stress (Baa–Aaa)",
-                 "PCA3_fwd_stress_x": "PCA(3) + Credit Stress\n+ Factor Interactions"}
+FIGURE_LABELS = {"PCA10_fwd_stress": "PCA(10) + credit stress",
+                 "PCA3_fwd_stress": "PCA(3) + credit stress",
+                 "PCA10_fwd_nber_stress": "PCA(10) + recession control\n+ credit stress",
+                 "PCA3_fwd_nber_stress": "PCA(3) + recession control\n+ credit stress",
+                 "PCA10_fwd_baa_aaa": "PCA(10) + alternative\ncredit stress (Baa–Aaa)",
+                 "PCA3_fwd_stress_x": "PCA(3) + credit stress\n+ factor interactions"}
 
 COEF_NOTE = ("Equal-weighted bond portfolio. \\emph{flag coef (pp)}: the flag's fitted coefficient in percentage "
              "points of annual excess return, averaged over forecast origins (each from that origin's training "
@@ -273,17 +273,7 @@ def plot_stress_regression(scores, path):
                              "R2 vs. null"] for q in GRID_QUANTILES] for m in GRID_CHANGE_MONTHS])
 
     fig, (ax_bars, ax_grid) = plt.subplots(1, 2, figsize=(12, 6.2), gridspec_kw={"width_ratios": [1.2, 1]})
-    fig.subplots_adjust(left=0.19, right=0.91, top=0.76, bottom=0.2, wspace=0.34)
-    fig.text(0.02, 0.96, "Does Credit Market Stress Improve Bond Return Forecasts?",
-             fontsize=13, fontweight="bold", va="top")
-    fig.text(0.02, 0.905, "Out-of-sample forecasting performance of linear forward-rate models with and without the "
-                          "credit-stress indicator.", fontsize=10, style="italic", color="dimgray", va="top")
-    fig.text(0.02, 0.025, "Note: Positive out-of-sample R² indicates improved forecasting accuracy relative to the "
-                          "corresponding model without the credit-stress indicator; negative values indicate "
-                          "deterioration.\nReported p-values are from one-sided Clark–West tests with Newey–West "
-                          "standard errors (12 lags).", fontsize=9, color="dimgray", va="bottom",
-             linespacing=1.4)
-
+    fig.subplots_adjust(left=0.19, right=0.91, top=0.88, bottom=0.13, wspace=0.34)
     labels = [FIGURE_LABELS[model] for model in bars["adjusted model"]][::-1]
     values = bars["R2 vs. null"].to_numpy()[::-1]
     p_values = bars["Clark-West p"].to_numpy()[::-1]
@@ -293,9 +283,9 @@ def plot_stress_regression(scores, path):
         ax_bars.annotate(f"CW p = {p:.2f}", (max(value, 0), y), xytext=(4, 0), textcoords="offset points",
                          va="center", ha="left", fontsize=8.5)
     ax_bars.axvline(0, color="black", lw=0.8)
-    ax_bars.set_xlabel("Out-of-Sample R² Relative to the\nModel Without Credit Stress (%)")
-    ax_bars.set_title("A. Incremental Predictive Power of Credit Stress\nAcross Model Specifications", loc="left",
-                      fontsize=11, fontweight="bold")
+    ax_bars.set_xlabel("Out-of-sample R² relative to the\nmodel without credit stress (%)")
+    ax_bars.set_title("Incremental predictive power of credit stress\nacross model specifications", loc="left",
+                      fontsize=11)
     ax_bars.tick_params(axis="y", labelsize=8.5)
     low, high = min(values.min(), 0), max(values.max(), 0)
     ax_bars.set_xlim(low - 0.08 * (high - low), high + 0.45 * (high - low))  # room on the right for the labels
@@ -308,11 +298,10 @@ def plot_stress_regression(scores, path):
             ax_grid.text(j, i, f"{grid[i, j]:.1f}", ha="center", va="center", fontsize=9, color=text_color)
     ax_grid.set_xticks(range(len(GRID_QUANTILES)), [f"{round(q * 100)}th" for q in GRID_QUANTILES])
     ax_grid.set_yticks(range(len(GRID_CHANGE_MONTHS)), [f"{m} month{'s' if m > 1 else ''}" for m in GRID_CHANGE_MONTHS])
-    ax_grid.set_xlabel("Historical Stress Threshold (Percentile)")
-    ax_grid.set_ylabel("Spread Widening Horizon")
-    ax_grid.set_title("B. Forecast Performance Across\nCredit Stress Definitions", loc="left", fontsize=11,
-                      fontweight="bold")
-    fig.colorbar(image, ax=ax_grid, fraction=0.08, aspect=25, pad=0.04, label="Relative Out-of-Sample R² (%)")
+    ax_grid.set_xlabel("Historical stress threshold (percentile)")
+    ax_grid.set_ylabel("Spread widening horizon")
+    ax_grid.set_title("Forecast performance across\ncredit stress definitions", loc="left", fontsize=11)
+    fig.colorbar(image, ax=ax_grid, fraction=0.08, aspect=25, pad=0.04, label="Relative out-of-sample R² (%)")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -331,7 +320,8 @@ def save_table(table, name, float_format="%.2f", extra_note=""):
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}{SAMPLE_SUFFIX}.csv")
-    latex = table.to_latex(float_format=float_format, na_rep="", escape=True)  # labels hold % and _
+    frame, keep_index = latex_frame(table)  # one header row, as in the report's other tables
+    latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True)  # labels hold % and _
     note = " ".join(part for part in (TABLE_NOTES.get(name, ""), extra_note) if part)
     if note:  # a threeparttable, so the note wraps at the table's width
         notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"

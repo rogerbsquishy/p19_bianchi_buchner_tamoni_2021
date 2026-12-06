@@ -258,6 +258,9 @@ recessions. It has two parts: a credit-stress flag built only from data
 available in real time, and two tests of whether forecast performance
 depends on it. Both tests were written down in a pre-registration
 (\texttt{docs\_src/CRISIS\_PREREG.md}) and committed before either was run.
+We present Test 2 first: it was run first, since Test 1 had to wait for the
+networks' replication gap to be explained, and its result frames how Test 1
+reads.
 
 \subsection{A real-time credit-stress flag}
 
@@ -291,10 +294,13 @@ prediction. As a sanity check on an independent series, the VIX averages
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/crisis_measure.png}
-\caption{The credit-stress flag. Top: the Baa--Treasury spread, flagged
-months (red) and NBER recessions (grey). Middle: the 3-month change in the
-spread against its expanding 90th percentile. Bottom: the VIX and the
-safe-haven score used in the robustness splits of Test 1.}
+\caption{The credit-stress flag: a month is flagged when the 3-month
+widening of the Baa--Treasury spread exceeds the 90th percentile of all
+earlier 3-month changes. Top: the spread, flagged months (red) and NBER
+recessions (grey). Middle: the 3-month change in the spread against its
+expanding 90th percentile. Bottom: the VIX and the safe-haven score used in
+the robustness splits of Test 1. The vertical line marks the start of the
+out-of-sample period.}
 \end{figure}
 
 \begin{table}[H]
@@ -366,9 +372,12 @@ $\gamma=\StressExtGammaMain$ pp.
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/stress_regression.png}
-\caption{Test 2 on the paper's sample. A: change in $R^2_{OOS}$ from adding the flag, against
-the same model without it, equal-weighted portfolio, with Clark--West
-$p$-values. B: the same for each rule in the sensitivity grid, PCA(10).}
+\caption{Test 2 on the paper's sample: does credit stress improve the
+linear forecasts? Left: change in $R^2_{OOS}$ from adding the flag, against
+the same model without it, equal-weighted portfolio, with one-sided
+Clark--West $p$-values (Newey--West, 12 lags); positive values mean the flag
+improves the forecasts. Right: the same for each rule in the sensitivity
+grid, PCA(10).}
 \label{fig:stress}
 \end{figure}
 
@@ -450,10 +459,12 @@ It is not evidence that the networks forecast crises well.
 \centering
 \includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
 \includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos_ext.png}
-\caption{Test 1: $R^2_{OOS}$ of the network combination and PCA(10) in
-stress and normal months for the main split and the two robustness splits,
-equal-weighted portfolio. Top: the paper's sample; bottom: the extended
-sample.}
+\caption{Test 1: $R^2_{OOS}$ against the historical mean of the network
+combination and PCA(10) in stress and normal months, equal-weighted
+portfolio, for the main split and the two robustness splits. Each forecast
+is labelled by the flag at its origin month. Top: the paper's sample,
+\OOSStart{}--\SampleEnd{}; bottom: the extended sample,
+\OOSStart{}--2024:12.}
 \label{fig:regimes}
 \end{figure}
 

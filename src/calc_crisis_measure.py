@@ -602,7 +602,7 @@ def plot_crisis_measure(dataset, path):
     Plot the spread and the flag, the change against its threshold, and the VIX splits.
 
     Each panel's title sits above its legend, and both sit above the plot area, so no legend covers the data.
-    The technical definition of the flag is the subtitle under the main title.
+    The figure has no overall title: like the replication figures, it is titled by its caption in the report.
 
     Args:
         dataset (pd.DataFrame): Output of ``build_crisis_dataset``.
@@ -636,7 +636,7 @@ def plot_crisis_measure(dataset, path):
         """
         Put the panel title above the plot on the left, with the legend in its own row just below the title.
         """
-        ax.set_title(title, loc="left", fontsize=11, fontweight="bold", pad=24)
+        ax.set_title(title, loc="left", fontsize=11, pad=24)
         handles, labels = (handles, labels) if handles else ax.get_legend_handles_labels()
         legend = ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=len(handles),
                            frameon=False, fontsize=9.5, handlelength=2, columnspacing=1.5, borderaxespad=0.3)
@@ -646,50 +646,45 @@ def plot_crisis_measure(dataset, path):
 
     fig, (ax_spread, ax_change, ax_vix) = plt.subplots(3, 1, figsize=(11, 10.5), sharex=True,
                                                        gridspec_kw={"height_ratios": [3, 2, 2]})
-    fig.subplots_adjust(left=0.08, right=0.89, top=0.84, bottom=0.07, hspace=0.36)
-    fig.text(0.07, 0.965, "Identifying Credit Market Stress Through Rapid Spread Widening",
-             fontsize=14, fontweight="bold", va="top")
-    fig.text(0.07, 0.938, f"Credit stress is identified when the {change_words}-month widening of the Baa–Treasury "
-                          f"spread exceeds the {percentile} percentile\nof historical {change_words}-month spread "
-                          "changes.", fontsize=10.5, style="italic", color="dimgray", va="top", linespacing=1.4)
+    fig.subplots_adjust(left=0.08, right=0.89, top=0.93, bottom=0.05, hspace=0.36)
 
     # Panel A: the spread, with recessions and flagged months shaded
-    shade_runs(ax_spread, recession, "grey", "NBER Recession")
-    shade_runs(ax_spread, stress, "tab:red", "Credit Stress Episode")
+    shade_runs(ax_spread, recession, "grey", "NBER recession")
+    shade_runs(ax_spread, stress, "tab:red", "Credit stress episode")
     ax_spread.plot(dataset.index, dataset["baa_treasury_spread"] * BPS_PER_PP, color="black", lw=1,
-                   label="Baa–Treasury Spread")
-    ax_spread.set_ylabel("Credit Spread (bps)")
+                   label="Baa–Treasury spread")
+    ax_spread.set_ylabel("Credit spread (bp)")
     handles, labels = ax_spread.get_legend_handles_labels()
-    order = [labels.index(name) for name in ("Baa–Treasury Spread", "Credit Stress Episode", "NBER Recession")]
-    label_panel(ax_spread, "Corporate Credit Spreads, Stress Episodes, and Recessions",
+    order = [labels.index(name) for name in ("Baa–Treasury spread", "Credit stress episode", "NBER recession")]
+    label_panel(ax_spread, "Corporate credit spreads, stress episodes, and recessions",
                 [handles[i] for i in order], [labels[i] for i in order])
 
     # Panel B: the change and the threshold it must beat
     ax_change.plot(dataset.index, dataset["baa_treasury_change"] * BPS_PER_PP, color="black", lw=0.8,
-                   label=f"{CHANGE_MONTHS}-Month Spread Change")
+                   label=f"{CHANGE_MONTHS}-month spread change")
     ax_change.plot(dataset.index, dataset["baa_treasury_threshold"] * BPS_PER_PP, color="tab:red", lw=1.2,
-                   label=f"Historical {percentile} Percentile")
+                   label=f"Historical {percentile} percentile")
     ax_change.axhline(0, color="grey", lw=0.5)
-    ax_change.set_ylabel("Spread Change (bps)")
-    label_panel(ax_change, f"{change_words.capitalize()}-Month Spread Changes vs. Historical Stress Threshold")
+    ax_change.set_ylabel("Spread change (bp)")
+    label_panel(ax_change, f"{change_words.capitalize()}-month spread changes vs. historical stress threshold")
 
     # Panel C: VIX and the safe-haven score (robustness splits for Test 1)
     vix = dataset["vix"].dropna()
     ax_vix.plot(vix.index, vix, color="black", lw=0.8, label="VIX")
     ax_vix.axhline(VIX_STRESS_LEVEL, color="tab:red", lw=1, ls="--",
-                   label=f"High-Volatility Threshold (VIX = {VIX_STRESS_LEVEL:g})")
-    ax_vix.set_ylabel("Implied Equity Volatility (VIX)")
+                   label=f"High-volatility threshold (VIX = {VIX_STRESS_LEVEL:g})")
+    ax_vix.set_ylabel("Implied equity volatility (VIX)")
     ax_score = ax_vix.twinx()
     ax_score.plot(dataset.index, dataset["safe_haven_score"], color="tab:blue", lw=1,
-                  label="Safe-Haven Score (Right Axis)")
+                  label="Safe-haven score (right axis)")
     ax_score.axhline(SAFE_HAVEN_CUTOFF, color="tab:blue", lw=0.5, ls=":")
     ax_score.set_ylim(-1, 1)
-    ax_score.set_ylabel(f"Safe-Haven Score \n(VIX-10Y Yield {SAFE_HAVEN_WINDOW_MONTHS}-Month Correlation)",
+    ax_score.set_ylabel(f"Safe-haven score\n(VIX-10Y yield {SAFE_HAVEN_WINDOW_MONTHS}-month correlation)",
                         color="tab:blue")
     ax_score.tick_params(axis="y", colors="tab:blue")
     vix_handles, vix_labels = ax_vix.get_legend_handles_labels()
     score_handles, score_labels = ax_score.get_legend_handles_labels()
-    label_panel(ax_vix, "Cross-Checking Credit Stress with Market Volatility and Safe-Haven Behavior",
+    label_panel(ax_vix, "Cross-checking credit stress with market volatility and safe-haven behavior",
                 vix_handles + score_handles, vix_labels + score_labels)
 
     # Out-of-sample start: a line through every panel, labelled once at the top of panel A
@@ -698,9 +693,39 @@ def plot_crisis_measure(dataset, path):
     ax_spread.annotate(f"Out-of-sample\nstarts {OOS_START[:4]}", xy=(oos_start, 1), xycoords=("data", "axes fraction"),
                        xytext=(6, -6), textcoords="offset points", va="top", fontsize=9.5, color="tab:blue",
                        bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "none", "alpha": 0.9})
-    ax_vix.set_xlabel("Year")
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def latex_frame(table):
+    """
+    Lay a table out as the report's other tables are: one header row, capitalized headers.
+
+    Named index levels become ordinary columns, and a repeated label in the first of several levels is
+    shown once per group.
+
+    Args:
+        table (pd.DataFrame or pd.Series): Table as saved to CSV.
+
+    Returns:
+        tuple of (pd.DataFrame, bool): The table to write, and whether its index should still be written.
+
+    >>> table = pd.DataFrame({"p": [0.8, 0.5, 0.3]},
+    ...                      index=pd.MultiIndex.from_tuples([("Main", "a"), ("Main", "b"), ("Grid", "c")],
+    ...                                                      names=["group", "comparison"]))
+    >>> frame, keep_index = latex_frame(table)
+    >>> list(frame.columns), list(frame["Group"]), keep_index
+    (['Group', 'Comparison', 'P'], ['Main', '', 'Grid'], False)
+    """
+    frame = table.to_frame() if isinstance(table, pd.Series) else table
+    named = [level for level in frame.index.names if level]
+    if named:
+        frame = frame.reset_index()
+        if len(named) > 1:
+            first = frame[named[0]]
+            frame[named[0]] = first.where(first.ne(first.shift()), "")
+    frame = frame.rename(columns=lambda c: c[:1].upper() + c[1:] if isinstance(c, str) else c)
+    return frame, not named
 
 
 def save_table(table, name, float_format="%.2f", column_format=None):
@@ -720,7 +745,9 @@ def save_table(table, name, float_format="%.2f", column_format=None):
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
-    latex = table.to_latex(float_format=float_format, na_rep="", escape=True, column_format=column_format)
+    frame, keep_index = latex_frame(table)
+    latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True,
+                           column_format=column_format)
     if name in TABLE_NOTES:
         note = TABLE_NOTES[name]
         notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"
