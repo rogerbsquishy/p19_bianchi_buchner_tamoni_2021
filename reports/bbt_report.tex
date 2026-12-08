@@ -4,9 +4,11 @@
 % the text from the macros in _output/report_numbers.tex (src/report_numbers.py).
 \documentclass[11pt]{article}
 \usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc} % so > and < in table labels print as themselves
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{multirow}
+\usepackage{threeparttable}
 \usepackage{graphicx}
 \usepackage{adjustbox}
 \usepackage{caption}
@@ -19,7 +21,7 @@
 \input{\outdir/report_numbers.tex}
 
 \title{Bond Risk Premiums with Machine Learning:\\A Replication of \citet{bianchi2021bond}}
-\author{FINM 32800 Final Project, Group p19}
+\author{FINM 32800 Final Project, Group P19}
 \date{\today}
 
 \begin{document}
@@ -86,7 +88,7 @@ but most consumption, orders, and inventories series start only in the early
 1990s, so the balanced-panel filter drops them.}
 \end{figure}
 
-\section{Data validation}
+\section{Data Validation}
 
 Before any model is estimated, the pipeline checks the data against an
 independent source, against identities, and for plausibility and coverage
@@ -113,7 +115,7 @@ mid-1980s and at the 10-year maturity, and by only a few basis points since
 from the two curves lie on the 45-degree line.}
 \end{figure}
 
-\section{Out-of-sample $R^2$}
+\section{Out-of-Sample $R^2$}
 
 $R^2_{OOS}$ compares each model's squared forecast errors with those of the
 historical mean. Stars mark the one-sided \citet{clark2007approximately}
@@ -145,6 +147,7 @@ published values; the networks fall below them (Table~\ref{tab:rec}).}
 corrigendum timing (compare Table R2). The tree ensembles and the lasso and
 elastic net on forward rates are close to R2, but the hybrid and
 group-ensemble networks fall well short of R2's double-digit $R^2_{OOS}$.}
+\label{tab:r2-macro}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos.tex}}
 \end{table}
 
@@ -166,7 +169,7 @@ published \HybridEWPaperOrig\%.}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_lookahead.tex}}
 \end{table}
 
-\section{Reconciliation with the corrigendum}
+\section{Reconciliation with the Corrigendum}
 
 The corrigendum's correction is that the training window at origin $t$ must
 end 12 months earlier, because the last 11 annual returns in the original
@@ -202,9 +205,10 @@ gradient boosting under the corrigendum timing.}
 and the networks, 10-year bond, corrigendum timing (compare Figure R1). Both
 networks end the sample ahead of the historical mean, but their gains come
 in a few episodes rather than steadily.}
+\label{fig:sse}
 \end{figure}
 
-\section{Economic value}
+\section{Economic Value}
 
 A mean-variance investor with risk aversion $\gamma=5$ allocates between the
 bond and the one-year rate using each model's forecast, with the
@@ -235,10 +239,11 @@ information are smaller than under the original timing, and the multivariate
 corrigendum timing (compare Table 6). Sharpe ratios are higher in recessions
 in \NSharpeRecHigherCorr{} of \NSharpeCellsCorr{} cases: the forecasts pay off
 when a bond investor most wants them.}
+\label{tab:sharpe}
 \input{\outdir/table6_sharpe.tex}
 \end{table}
 
-\section{Which macro variables matter}
+\section{Which Macro Variables Matter}
 
 \begin{figure}[H]
 \centering
@@ -297,15 +302,376 @@ contribute:
   this exercise, and a different choice can reorder groups.
 \end{itemize}
 
-\section{Update and extension}
+\section{Update}
 
 The update extends the sample through the latest Liu--Wu data, which now
-include the 2022 bond drawdown, and the extension is the one recorded in the
-README's Extension section. Both are run by changing
-\texttt{BBT\_SAMPLE\_END} in \texttt{src/settings.py}; their tables will be
-added here by the pipeline.
+include the 2022 bond drawdown. The extended sample has forecast origins
+through 2024:12, the last origin whose 12-month return is observed, and is
+selected with \texttt{--BBT\_SAMPLE=extended}; its files carry an
+\texttt{\_ext} suffix, so the replication above is unchanged. The replication
+tables in this report stay on the original sample. The extension below runs
+both of its tests on both samples.
+
+\section{Extension: Credit Stress and Bond Return Predictability}
+
+\citet{bianchi2021bond} document that the predictive gains of neural networks
+are concentrated in relatively few episodes (Figure~\ref{fig:sse}) and that the economic
+value of bond return forecasts is particularly pronounced during recessions
+(Table~\ref{tab:sharpe}). We investigate whether these findings extend to periods
+of credit market stress, which may reflect changes in risk appetite, liquidity
+conditions, and demand for safe assets outside recessions. To this end, we
+construct a credit-stress indicator and conduct two empirical tests. Test~1 
+examines whether the relative predictive performance of neural networks 
+varies with credit market conditions. Test~2 examines whether credit stress 
+contains incremental predictive information beyond forward rates. Both tests 
+were specified prior to implementation (\texttt{docs\_src/CRISIS\_PREREG.md}).
+
+\subsection{Measuring credit market stress}
+\label{sec:flag}
+
+We measure credit market stress using the spread between Moody's Baa corporate
+bond yield and the 10-year Treasury yield (FRED \texttt{BAA10YM}). Rather than 
+conditioning on the level of credit spreads, we focus on changes therein to 
+distinguish abrupt deteriorations in credit market conditions from persistently 
+elevated levels of credit risk. We classify month $t$ as a period of credit 
+stress if the three-month change in the spread exceeds its expanding 90th 
+percentile, computed using observations through month $t$, with a minimum of 
+120 three-month changes. By construction, the threshold depends only on current 
+and past spread observations, thereby avoiding look-ahead bias in the 
+classification rule. The resulting indicator classifies \CrisisFlagSharePct\% of 
+months between 1971 and 2025 as periods of credit stress 
+(Figure~\ref{fig:crisis-measure}).
+
+Table~\ref{tab:rules} in Appendix~\ref{app:extension} compares
+\CrisisNRules{} candidate specifications against a predetermined list
+of historical stress episodes. The baseline specification identifies
+as many episodes as the 80th-percentile spread-level rule while
+classifying approximately one-quarter as many months as periods of
+stress. It also identifies all three episodes preceding the
+out-of-sample evaluation period. Although no forecast results enter
+the selection of the indicator, the historical episode coverage is
+not an independent validation of the selected specification.
+Accordingly, Test~2 considers a sensitivity grid combining one-,
+three-, and six-month spread changes with the 85th, 90th, and 95th
+percentiles.
+
+The indicator identifies \CrisisNEpisodesOn{} of the
+\CrisisNEpisodes{} historical episodes, with the exception of the
+\CrisisEpisodesOff{} (Table~\ref{tab:crisis-episodes}).
+Of these, \CrisisNEpisodesOnNotRec{} occur outside NBER recessions,
+including the 1987 stock market crash, the 1998 LTCM crisis, and the
+2022 interest rate shock. Moreover, only \CrisisFlagsInRecPct\% of
+stress months coincide with NBER recessions, suggesting that the
+indicator captures financial disruptions beyond contractions in
+economic activity. Consistent with this interpretation, the VIX
+averages \CrisisVIXFlagged{} during stress months, compared with
+\CrisisVIXOther{} during normal months from 1990 onward
+(Table~\ref{tab:crisis-validation}). Importantly, the indicator is
+designed to identify prevailing credit market stress rather than
+anticipate its onset.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/crisis_measure.png}
+\caption{Construction and validation of the credit-stress indicator.
+A month is classified as a period of credit stress when the
+three-month change in the Baa--Treasury spread exceeds its expanding
+90th percentile, computed using observations through that month.
+(a) Credit spreads, stress months (red), and NBER recessions
+(grey). (b) Three-month changes in credit spreads and their expanding
+90th percentile. (c) The VIX and the Treasury safe-haven score used
+in the alternative regime classifications of Test~1. The vertical
+line denotes the beginning of the out-of-sample evaluation period.}
+\label{fig:crisis-measure}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Historical stress episodes identified by the credit-stress indicator.}
+\label{tab:crisis-episodes}
+\resizebox{\textwidth}{!}{\input{\outdir/crisis_episodes.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Validation of the credit-stress indicator against the VIX and NBER recessions.}
+\label{tab:crisis-validation}
+\input{\outdir/crisis_validation.tex}
+\end{table}
+\subsection{Test~1: bond return predictability across financial regimes}
+\label{sec:test1}
+
+We examine whether neural networks perform relatively better during
+periods of credit market stress. We split the out-of-sample forecasts
+of the equal-weighted network combination in Table~\ref{tab:r2-macro} and PCA(10)
+according to the credit-stress indicator at each forecast origin.
+We compute $R^2_{OOS}$ separately for stress and normal months,
+using identical evaluation dates for both models without re-estimation.
+As robustness checks, we consider two alternative regime definitions:
+$\mathrm{VIX}>30$ and a Treasury safe-haven regime, defined by a
+negative 36-month rolling correlation between changes in the VIX
+and the 10-year Treasury yield.
+
+Before conducting Test~1, we investigate the replication gap under
+the corrected estimation procedure, as specified in the
+pre-registration. Our network combination achieves an EW
+$R^2_{OOS}$ of \NNCombEWOursCorr\%, compared with the published
+\NNCombEWPaperCorr\%. The gap persists across the yields-only
+network specifications, particularly at the two-year maturity,
+suggesting that differences in random initialization and the
+macroeconomic panel do not fully explain the discrepancy.
+We therefore proceed with Test~1 using the replicated forecasts,
+subject to this limitation.
+
+
+\begin{table}[H]
+\centering\small
+\caption{Test~1: out-of-sample predictive performance during
+stress and normal months. $R^2_{OOS}$ (\%) is computed relative to
+the historical mean.}
+\label{tab:regimes}
+\begin{tabular}{llrrrr}
+\toprule
+Sample & Months & Count (episodes) & Network combination & PCA(10) & Difference (pp) \\
+\midrule
+\OOSStart{}--\SampleEnd{} & Stress & \RegimeNStress{} (\RegimeNRuns{}) & $\RegimeNNStress$ & $\RegimeLinStress$ & $\RegimeGapStress$ \\
+ & Normal & \RegimeNNormal{} & $\RegimeNNNormal$ & $\RegimeLinNormal$ & $\RegimeGapNormal$ \\
+\OOSStart{}--2024:12 & Stress & \RegimeExtNStress{} (\RegimeExtNRuns{}) & $\RegimeExtNNStress$ & $\RegimeExtLinStress$ & $\RegimeExtGapStress$ \\
+ & Normal & \RegimeExtNNormal{} & $\RegimeExtNNNormal$ & $\RegimeExtLinNormal$ & $\RegimeExtGapNormal$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:regimes} shows that the network combination
+outperforms PCA(10) by a larger margin during stress months
+in both samples. In the original sample, the difference in
+$R^2_{OOS}$ increases from $\RegimeGapNormal$ pp in normal months
+to $\RegimeGapStress$ pp in stress months. In the extended sample,
+the corresponding differences are $\RegimeExtGapNormal$ and
+$\RegimeExtGapStress$ pp. However, both models perform worse during
+credit stress. The larger gap reflects a greater decline in the
+performance of PCA(10), rather than an improvement in the
+predictive performance of the networks.
+
+Table~\ref{tab:drop-one} examines whether these results are driven
+by individual stress episodes. The networks continue to outperform
+PCA(10) after excluding any single episode, with differences in
+$R^2_{OOS}$ ranging from \RegimeDropGapMin{} to
+\RegimeDropGapMax{} pp in the original sample and from
+\RegimeExtDropGapMin{} to \RegimeExtDropGapMax{} pp in the extended
+sample. Although the relative ranking of the models is robust to these 
+exclusions, the magnitude of the networks' advantage remains sensitive to 
+individual episodes. Absolute predictive performance is particularly sensitive 
+to the COVID-19 shock: excluding \RegimeExtDropNNMaxRun{} (COVID-19) increases 
+the networks' $R^2_{OOS}$ from $\RegimeExtNNStress$\% to
+$\RegimeExtDropNNMax$\% during stress months in the extended sample.
+
+The alternative regime definitions yield mixed results
+(Figure~\ref{fig:regimes}). Under the VIX-based classification,
+the networks' relative advantage is smaller during stress months
+in the original sample and becomes negative in the extended sample.
+The safe-haven classification also produces different results
+across the two samples. Thus, while the networks are relatively
+more resilient during periods of credit spread widening, this
+finding does not generalize across all definitions of financial
+stress. In Test~2, we examine whether incorporating credit stress
+directly into the linear model improves its predictive performance.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
+\caption{Test~1: out-of-sample bond return predictability across
+financial regimes. (a) Original sample, \OOSStart{}--\SampleEnd{}. 
+(b) Extended sample, \OOSStart{}--2024:12.}
+\label{fig:regimes}
+\end{figure}
+
+\subsection{Test~2: incremental predictive content of credit stress}
+
+Test~1 shows that the predictive performance of PCA(10) deteriorates
+substantially during periods of credit stress. We now examine whether
+incorporating credit stress directly into the linear benchmark improves
+its predictive performance:
+\begin{equation*}
+rx_{t+12} = \alpha + \beta' F_t
++ \gamma \cdot \mathit{Stress}_t + \varepsilon_{t+12},
+\end{equation*}
+where $F_t$ contains the principal components of the ten forward
+rates. We retain all ten components in the main specification
+(the \citet{cochrane2005bond} regression) and three components as
+a robustness check. Each model is estimated recursively using the
+corrigendum's 12-month training gap and compared with its restricted
+counterpart ($\gamma=0$). We evaluate forecast improvements using
+the one-sided \citet{clark2007approximately} test with Newey--West
+standard errors (12 lags). We also include an NBER recession dummy
+in both models to assess whether credit stress provides predictive
+information beyond recessions. Since NBER recession dates are
+announced retrospectively, this comparison gives the recession
+dummy an informational advantage.
+
+Adding the credit-stress indicator does not improve the predictive
+performance of the linear benchmark. Over the \StressNMonths{}
+out-of-sample months, adding the indicator to PCA(10) changes
+$R^2_{OOS}$ by $\StressRtwoVsNullMain$ pp ($p=\StressCWpMain$),
+while adding it to PCA(3) changes $R^2_{OOS}$ by
+$\StressRtwoVsNullMainThree$ pp ($p=\StressCWpMainThree$).
+None of the \StressNComparisons{} pre-registered comparisons is
+statistically significant, with a minimum Clark--West $p$-value
+of \StressMinCWp{} (Figure~\ref{fig:stress} and
+Table~\ref{tab:stress-coef}).
+
+The estimated coefficients suggest that credit stress is generally
+associated with lower subsequent bond excess returns, conditional
+on forward rates. The average coefficient in the main specification
+is $\gamma=\StressGammaMain$ pp of annual excess return. Across the
+sensitivity grid, the coefficient is negative in
+\StressNGridNegative{} of the \StressNGrid{} specifications,
+ranging from $\StressGammaGridMin$ to $\StressGammaGridMax$ pp.
+However, this relationship does not translate into improved
+out-of-sample forecasts. The additive specification allows the
+conditional mean of excess returns to shift during credit stress
+but imposes constant coefficients on forward rates across regimes.
+Relaxing this restriction through interactions between the
+credit-stress indicator and the PCA(3) factors also fails to
+improve predictive performance (Table~\ref{tab:stress-coef}).
+
+Several factors may account for these results. First, the
+Baa--Treasury spread contains the 10-year Treasury yield, whose
+information is already reflected in forward rates. However,
+replacing it with the Baa--Aaa spread also yields no significant
+improvement ($p=\StressCWpBaaAaa$), suggesting that this overlap
+alone does not explain the null result. Second, the
+\CrisisNFlaggedOOS{} out-of-sample stress months are concentrated
+in only \CrisisNRunsOOS{} distinct episodes, limiting the
+information available to estimate stress-dependent coefficients.
+Any additional predictive information contained in the indicator
+may therefore be insufficient to offset the estimation uncertainty
+introduced by the augmented specification. Finally, PCA(10) itself
+exhibits weak predictive performance under the corrected timing,
+with an $R^2_{OOS}$ of $\StressNullRtwoHMMain$\% relative to the
+historical mean, consistent with the corrigendum's Table~R1.
+
+Extending the sample through 2024:12 (\StressExtNMonths{} months)
+adds \RegimeExtNStressAdded{} stress months, covering the late-2018
+sell-off, the COVID-19 shock, and mid-2022. The results remain
+largely unchanged. Adding the indicator to PCA(10) and PCA(3)
+changes $R^2_{OOS}$ by $\StressExtRtwoVsNullMain$ pp
+($p=\StressExtCWpMain$) and $\StressExtRtwoVsNullMainThree$ pp
+($p=\StressExtCWpMainThree$), respectively. The smallest
+$p$-value across the \StressExtNComparisons{} comparisons is
+\StressExtMinCWp{}, and the average coefficient in the main
+specification remains negative ($\gamma=\StressExtGammaMain$ pp)
+(Table~\ref{tab:stress-coef}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/stress_regression.png}
+\caption{Incremental predictive content of credit stress in the
+original sample. (a) Change in $R^2_{OOS}$ relative to the
+corresponding restricted model, with one-sided Clark--West
+$p$-values (Newey--West, 12 lags). (b) Results across alternative
+credit-stress specifications using PCA(10). Positive values
+indicate improved predictive performance.}
+\label{fig:stress}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{Incremental predictive content of credit stress in the
+original and extended samples. The table reports changes in
+$R^2_{OOS}$, one-sided Clark--West $p$-values, and average
+credit-stress coefficients ($\gamma$) for the equal-weighted
+portfolio.}
+\label{tab:stress-coef}
+\resizebox{\textwidth}{!}{\input{\outdir/stress_regression_both.tex}}
+\end{table}
+
+\subsection{Discussion and limitations}
+
+Taken together, the two tests suggest that credit market conditions
+are relevant to the relative performance of bond return forecasting
+models, but provide little evidence of incremental predictive
+content beyond forward rates. The networks' larger relative
+advantage during credit stress reflects a greater deterioration
+in the performance of PCA(10), rather than an improvement in
+their own predictive performance. Neither adding a credit-stress
+indicator nor allowing forward-rate coefficients to vary across
+regimes significantly improves the linear benchmark. Moreover,
+the results of Test~1 are sensitive to alternative definitions
+of financial stress.
+
+Several limitations warrant consideration. Even in the extended
+sample, the \RegimeExtNStress{} stress months are concentrated in
+only \RegimeExtNRuns{} distinct episodes. The use of overlapping
+annual holding-period returns further limits the effective number
+of independent observations. Test~1 remains descriptive, as no
+significance test for differences across regimes was pre-registered.
+The results are also conditional on the weaker predictive
+performance of our replicated networks under the corrected timing.
+Since the networks and PCA(10) differ in both functional form and
+information sets, we cannot attribute their relative performance
+solely to nonlinearities. Finally, the credit-stress specification
+was selected using the same historical episodes against which it
+is evaluated (Table~\ref{tab:rules}). Although the sensitivity
+analysis examines dependence on the selected specification,
+it does not eliminate this limitation.
 
 \bibliographystyle{jpe}
 \bibliography{bibliography}
+
+\appendix
+\section{Additional Results for the Extension}
+\label{app:extension}
+
+Table~\ref{tab:rules} compares alternative credit-stress
+specifications in terms of historical episode coverage and
+their ability to identify periods of financial stress
+(Section~\ref{sec:flag}). Table~\ref{tab:drop-one} examines
+the sensitivity of Test~1 to individual credit-stress episodes
+by sequentially excluding each episode from the out-of-sample
+evaluation (Section~\ref{sec:test1}).
+
+\begin{table}[H]
+\centering\small
+\caption{Comparison of alternative credit-stress indicators.}
+\label{tab:rules}
+\resizebox{\textwidth}{!}{\input{\outdir/crisis_rule_summary.tex}}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} The first row reports the baseline specification.
+Recession overlap is the percentage of stress months that coincide
+with NBER recessions. OOS stress months reports the number of
+stress months in the original out-of-sample period, with the number
+of contiguous episodes in parentheses. Historical episodes
+(Table~\ref{tab:crisis-episodes}) were specified prior to evaluating
+the candidate rules. Since episode coverage informed the selection
+of the baseline specification, it does not constitute independent
+validation. VIX is the average VIX in stress months (1990 onward).
+Pre-1989 episodes repeats the episode check using only the years
+before 1989 (n/a: no data before then). The Chicago Fed NFCI is
+re-estimated every week, so its past values change; it is a
+robustness check only.
+\end{minipage}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Test~1: sensitivity of predictive performance to
+individual credit-stress episodes.}
+\label{tab:drop-one}
+\input{\outdir/crisis_regime_drop_one_both.tex}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} $R^2_{OOS}$ (\%) is computed relative to the
+historical mean for the equal-weighted portfolio. Each row
+excludes one contiguous credit-stress episode from the evaluation
+sample without re-estimating either model. The difference is
+reported in pp.
+\end{minipage}
+\end{table}
 
 \end{document}

@@ -236,11 +236,123 @@ built `_data/` folder.
 
 ## Extension
 
-<!-- TODO(team): record here the extension agreed at the consultation, as the
-rubric requires. It is graded against this section. Extending the sample
-(the update above) does not count as the extension on its own. -->
+**Question.** The networks in Bianchi et al. earn much of their predictive gains in a
+few episodes, and their forecasts pay off most in recessions (Table 6). Is that
+about recessions, or about stress in credit markets, which also happens
+outside recessions? The extension builds a real-time credit-stress indicator
+and tests whether bond return predictability depends on it. Both tests were
+pre-registered in [`docs_src/CRISIS_PREREG.md`](docs_src/CRISIS_PREREG.md)
+and committed before either was run. The write-up is the "Extension"
+section of the report.
 
-_To be filled in with the extension agreed at the consultation._
+**The credit-stress indicator (#13).** Month t is a stress month when the
+3-month change in the
+Baa–10-year Treasury spread (FRED `BAA10YM`) is above the 90th percentile of
+all 3-month changes up to t. The threshold is expanding, so the indicator
+never uses data after its month, and the forecast made at t uses the
+indicator at t.
+- It is on in 11% of months from 1971 to 2025. It identifies 11 of the 12 historical
+  stress episodes listed before any rule was run, including five outside
+  recessions (1987, 1998, 2002, 2011, 2022). Only 42% of stress months
+  are in NBER recessions.
+- The rule was chosen from 14 candidates, which we disclose. Every Test 2
+  result is reported next to a 3×3 grid of nearby rules.
+- Alternatives: a Baa–Aaa indicator (no Treasury leg) for Test 2, and two
+  alternative regime definitions for Test 1: VIX above 30 (from 1990) and a
+  Treasury safe-haven regime (from 1993).
+
+**Test 1 (#14): do the networks' gains hold during stress?** This test
+splits the existing forecasts of the equal-weighted network combination of
+Table R2 and PCA(10) by the credit-stress indicator at each forecast origin,
+and computes
+R²OOS in stress and normal months on identical dates. Nothing is retrained.
+It also excludes one stress episode at a time, and repeats the split with
+the two alternative regime definitions. The pre-registration required the networks'
+replication gap (#7: our combination's EW R²OOS is 6.9% against the
+published 20.3%) to be closed or explained first; it was explained, and
+Test 1 ran after that.
+
+| R²OOS (%), EW portfolio | Months (episodes) | Networks | PCA(10) | Difference (pp) |
+|---|---|---|---|---|
+| 1989–2017, stress | 32 (12) | +3.3 | −167.4 | +170.7 |
+| 1989–2017, normal | 316 | +7.3 | −36.5 | +43.8 |
+| 1989–2024, stress | 38 (15) | −67.5 | −138.1 | +70.7 |
+| 1989–2024, normal | 394 | +1.5 | −34.7 | +36.2 |
+
+**Result: relative robustness, not crisis skill.**
+- The networks' relative advantage over PCA(10) is larger in stress months
+  on both samples, and stays positive whichever single stress episode is
+  excluded (130–239 pp to 2017, 18–163 pp to 2024).
+- But it comes from a deterioration in PCA(10)'s predictive performance in
+  stress months. The networks'
+  own R²OOS is lower in stress months than in normal ones, and swings with
+  single episodes: excluding the COVID-19 shock (2020-03 to 2020-05) alone
+  moves it from
+  −67.5% to +12.8% on the extended sample.
+- The alternative regime definitions do not support a stress-specific
+  advantage: with VIX above 30, the difference shrinks (original sample) or
+  reverses (extended sample), and the safe-haven regime gives mixed results.
+
+If the linear model's problem is that it ignores stress, telling it about
+stress should help; Test 2 checks this.
+
+**Test 2 (#15): does the credit-stress indicator add to the linear
+benchmark?** Test 1 found that PCA(10)'s predictive performance
+deteriorates in stress months. Test 2 asks whether knowing about stress
+fixes this: we add the credit-stress indicator to the forward-rate
+regression, `rx(t+12) = α + β'F(t) + γ·Stress(t) + ε`,
+with F the principal components of the ten forward rates (10 main, 3
+robustness). It is estimated recursively with the corrigendum's 12-month
+training gap and tested against the same regression without the indicator
+(one-sided Clark–West, Newey–West with 12 lags).
+
+ΔR²OOS vs. the same model without the indicator (pp) and Clark–West p, EW
+portfolio:
+
+| Comparison | 1989–2017 | 1989–2024 |
+|---|---|---|
+| PCA(10) + stress | −1.16 (p = 0.82) | −0.90 (p = 0.82) |
+| PCA(3) + stress | −0.25 (p = 0.56) | −0.28 (p = 0.63) |
+| PCA(10) + NBER + stress vs. PCA(10) + NBER | −0.05 (p = 0.36) | −0.06 (p = 0.36) |
+| PCA(3) + NBER + stress vs. PCA(3) + NBER | +0.42 (p = 0.14) | +0.09 (p = 0.20) |
+| PCA(10) + Baa–Aaa indicator | −3.81 (p = 0.85) | −2.83 (p = 0.84) |
+| Sensitivity grid (9 rules), PCA(10) | −8.0 to −0.7 (p ≥ 0.76) | −6.1 to −0.8 (p ≥ 0.75) |
+
+**Result: null, on both samples.** None of the 15 pre-registered comparisons
+is significant (smallest p = 0.14 on the original sample, 0.20 on the
+extended sample). The indicator's coefficient is mostly negative (−0.51 pp in the
+main model, −0.44 pp on the extended sample): after a stress month, the
+model expects slightly lower bond excess returns once forward rates are
+accounted for. The effect is too small to improve forecasts. Two reasons it
+may be null:
+- the Treasury yield in the spread overlaps with the forward rates (but the
+  Baa–Aaa indicator, without it, is also null);
+- the out-of-sample stress months fall in few stress episodes: 32 months in
+  12 episodes to 2017, 38 in 15 episodes to 2024.
+
+**Together:** the networks' relative advantage in stress is not something a simple
+stress adjustment to the linear benchmark can reproduce.
+
+**Run it.** `doit crisis_measure stress_regression stress_regression_ext
+crisis_regimes crisis_regimes_ext stress_regression_both crisis_regimes_both`
+(all part of a plain `doit`). Outputs in
+`_output/`, with an `_ext` suffix for the extended sample:
+- `crisis_*.csv/.tex` and `crisis_measure.png`: the credit-stress indicator, its
+  validation, the
+  rule comparison and the grid;
+- `stress_regression_*.csv/.tex` and `stress_regression.png`: Test 2;
+- `crisis_regime_*.csv/.tex` and `crisis_regime_r2oos.png` (both samples in
+  one figure): Test 1;
+- `stress_regression_both`, `crisis_regime_drop_one_both` and
+  `crisis_rule_summary` (`.csv/.tex`): the report's two-sample tables and the
+  appendix table of candidate rules.
+
+**Limitations.** Even through 2024 the tests rest on 15 stress episodes,
+so the results are robustness evidence, not proof. Test 1 describes our
+networks, which are weaker than the paper's under the corrected timing, and
+no significance test was pre-registered for the difference between regimes.
+The indicator's rule was chosen after comparing rules on the same listed episodes;
+the sensitivity grid is reported in full to limit what that choice can do.
 
 ## Replication status
 

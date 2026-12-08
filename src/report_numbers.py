@@ -5,8 +5,10 @@ uses the macros defined here, e.g. ``\\MedianGapLinCorr``, so the text always
 matches the tables and figures the pipeline produced.
 
 Reads the outputs of ``data_summary.py``, ``validate_data.py``,
-``evaluate_oos.py``, ``portfolio.py``, and ``reconciliation.py`` and writes
-``OUTPUT_DIR/report_numbers.tex``.
+``evaluate_oos.py``, ``portfolio.py``, ``reconciliation.py``, and the
+credit-stress extension (``calc_crisis_measure.py``,
+``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples) and
+writes ``OUTPUT_DIR/report_numbers.tex``.
 """
 
 from pathlib import Path
@@ -50,6 +52,9 @@ def numbers(output_dir=OUTPUT_DIR):
     hybrid = rec.set_index("model").loc["NN3L_macro_direct"]
     out["HybridEWOursOrig"] = f"{hybrid['orig_ours_EW']:.1f}"
     out["HybridEWPaperOrig"] = f"{hybrid['orig_paper_EW']:.1f}"
+    combo = rec.set_index("model").loc["NNavgEW_macro"]  # the network model of Test 1
+    out["NNCombEWOursCorr"] = f"{combo['corr_ours_EW']:.1f}"
+    out["NNCombEWPaperCorr"] = f"{combo['corr_paper_EW']:.1f}"
 
     cer = pd.read_csv(output_dir / "table5_cer_lookahead.csv", index_col=0)
     out["EnsemCERTenOursOrig"] = f"{cer.loc['Neural net', '10y_macro']:.2f}"
@@ -108,6 +113,124 @@ def numbers(output_dir=OUTPUT_DIR):
     out["NNMC"] = str(config("BBT_NN_NMC", cast=int))
     out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
+    out.update(crisis_numbers(output_dir))
+    return out
+
+
+def signed(x, digits=2):
+    """Format with an explicit sign, for the math-mode macros of the extension.
+
+    >>> signed(-0.514), signed(0.308)
+    ('-0.51', '+0.31')
+    """
+    return f"{x:+.{digits}f}"
+
+
+def crisis_numbers(output_dir=OUTPUT_DIR):
+    """Macros for the credit-stress extension (#13, #14 and #15).
+
+    Read from the outputs of ``calc_crisis_measure.py`` and
+    ``calc_stress_regression.py``. The out-of-sample counts follow the sample
+    in ``settings.py``, so they update when the sample is extended (#12).
+    """
+    out = {}
+    years = f"{config('BBT_OOS_START')[:4]}-{config('BBT_SAMPLE_END')[:4]}"
+
+    rules = pd.read_csv(output_dir / "crisis_rule_comparison.csv", index_col=0)
+    main = rules.loc[rules.index.str.contains("(proposed)", regex=False)].iloc[0]
+    out["CrisisNRules"] = f"{len(rules)}"
+    out["CrisisFlagSharePct"] = f"{100 * main['share of months flagged']:.0f}"
+    out["CrisisFlagsInRecPct"] = f"{100 * main['share of flags in recessions']:.0f}"
+    out["CrisisVIXFlagged"] = f"{main['VIX in flagged months']:.1f}"
+    out["CrisisVIXOther"] = f"{main['VIX in other months']:.1f}"
+    out["CrisisNFlaggedOOS"] = f"{int(main[f'OOS months flagged {years}'])}"
+    out["CrisisNRunsOOS"] = f"{int(main[f'OOS runs {years}'])}"
+
+    episodes = pd.read_csv(output_dir / "crisis_episodes.csv", index_col=0)
+    on = episodes["flag on during the episode"] == "Yes"
+    out["CrisisNEpisodes"] = f"{len(episodes)}"
+    out["CrisisNEpisodesOn"] = f"{on.sum()}"
+    out["CrisisEpisodesOff"] = "; ".join(episodes.index[~on])
+    out["CrisisNEpisodesOnNotRec"] = f"{(on & (episodes['NBER recession'] == 'No')).sum()}"
+
+    out.update(stress_numbers(output_dir, "", "Stress"))
+    out.update(stress_numbers(output_dir, "_ext", "StressExt"))
+    out.update(regime_numbers(output_dir, "", "Regime"))
+    out.update(regime_numbers(output_dir, "_ext", "RegimeExt"))
+    out["RegimeExtNStressAdded"] = f"{int(out['RegimeExtNStress']) - int(out['RegimeNStress'])}"
+    return out
+
+
+def stress_numbers(output_dir, suffix, prefix):
+    """Macros for Test 2 (#15) on one sample.
+
+    Args:
+        output_dir (Path): Where ``calc_stress_regression.py`` wrote its tables.
+        suffix (str): ``""`` for the paper sample, ``"_ext"`` for the extension.
+        prefix (str): Start of every macro name, e.g. ``"Stress"``.
+
+    Returns:
+        dict: Macro name -> text.
+    """
+    out = {}
+    scores = pd.read_csv(output_dir / f"stress_regression_r2oos{suffix}.csv", index_col=[0, 1])
+    coefs = pd.read_csv(output_dir / f"stress_regression_coefficients{suffix}.csv", index_col=[0, 1])
+    rows = {"Main": ("Main", 0), "MainThree": ("Main", 1), "Nber": ("Beyond recessions", 0),
+            "NberThree": ("Beyond recessions", 1), "BaaAaa": ("Robustness", 0)}
+    for name, (group, i) in rows.items():
+        score, coef = scores.loc[group].iloc[i], coefs.loc[group].iloc[i]
+        out[f"{prefix}Gamma{name}"] = signed(coef["flag coef (pp)"])
+        out[f"{prefix}CWp{name}"] = f"{score['Clark-West p']:.2f}"
+        out[f"{prefix}RtwoVsNull{name}"] = signed(score["R2 vs. null"])
+    for name, i in (("Main", 0), ("MainThree", 1)):
+        out[f"{prefix}NullRtwoHM{name}"] = signed(scores.loc["Main"].iloc[i]["null R2 vs. HM"], 1)
+    grid = coefs.loc["Sensitivity grid", "flag coef (pp)"]
+    out[f"{prefix}GammaGridMax"] = signed(grid.max())
+    out[f"{prefix}GammaGridMin"] = signed(grid.min())
+    out[f"{prefix}NGridNegative"] = f"{(grid < 0).sum()}"
+    out[f"{prefix}NGrid"] = f"{len(grid)}"
+    out[f"{prefix}MinCWp"] = f"{scores['Clark-West p'].min():.2f}"
+    out[f"{prefix}NComparisons"] = f"{len(scores)}"
+    out[f"{prefix}NMonths"] = f"{int(scores['months'].iloc[0])}"
+    return out
+
+
+def regime_numbers(output_dir, suffix, prefix):
+    """Macros for Test 1 (#14) on one sample, equal-weighted portfolio.
+
+    Args:
+        output_dir (Path): Where ``calc_crisis_regimes.py`` wrote its tables.
+        suffix (str): ``""`` for the paper sample, ``"_ext"`` for the extension.
+        prefix (str): Start of every macro name, e.g. ``"Regime"``.
+
+    Returns:
+        dict: Macro name -> text. ``Gap`` is the network combination's R2OOS
+            minus the linear benchmark's, in percentage points.
+    """
+    from calc_crisis_regimes import MAIN_SPLIT, MODELS, SPLITS
+
+    nn, linear = MODELS
+    table = pd.read_csv(output_dir / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
+    out = {}
+    for split_name, column in (("", MAIN_SPLIT), ("Vix", "vix_stress_flag"), ("Safe", "safe_haven_regime")):
+        split = table.loc[SPLITS[column]]
+        for regime in ("Stress", "Normal"):
+            nn_r2, linear_r2 = split.loc[(regime, nn), "EW"], split.loc[(regime, linear), "EW"]
+            out[f"{prefix}{split_name}Gap{regime}"] = signed(nn_r2 - linear_r2, 1)
+            if not split_name:
+                out[f"{prefix}NN{regime}"] = signed(nn_r2, 1)
+                out[f"{prefix}Lin{regime}"] = signed(linear_r2, 1)
+                out[f"{prefix}N{regime}"] = f"{int(split.loc[(regime, nn), 'months'])}"
+    out[f"{prefix}NRuns"] = f"{int(table.loc[(SPLITS[MAIN_SPLIT], 'Stress', nn), 'stress runs'])}"
+
+    drop = pd.read_csv(output_dir / f"crisis_regime_drop_one{suffix}.csv", index_col=0).iloc[1:]  # row 0: none dropped
+    gap = drop[f"{nn} minus {linear}"]
+    out[f"{prefix}DropGapMin"] = f"{gap.min():.0f}"
+    out[f"{prefix}DropGapMax"] = f"{gap.max():.0f}"
+    out[f"{prefix}DropNNMin"] = signed(drop[nn].min(), 1)
+    out[f"{prefix}DropNNMax"] = signed(drop[nn].max(), 1)
+    first, last = drop[nn].idxmax().split(" to ")  # e.g. "2020-03 to 2020-05" -> 2020:03--2020:05, as in the text
+    out[f"{prefix}DropNNMaxRun"] = f"{first.replace('-', ':')}--{last.replace('-', ':')}"
     return out
 
 
