@@ -68,7 +68,7 @@ module avail python                  # list the Python modules
 module load python/3.11.9            # not 3.13: the pinned numpy/scipy have no 3.13 builds
 python3 -m venv .venv
 source .venv/bin/activate
-# The versions of environment.yml; torch is the CPU build
+# The versions the committed extension forecasts were trained with; torch is the CPU build
 pip install numpy==1.26.4 pandas==2.2.3 scipy==1.12.0 scikit-learn==1.5.2 \
     joblib "pyarrow==18.1.0" python-decouple   # newer pyarrow needs NumPy 2
 pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
