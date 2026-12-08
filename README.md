@@ -523,6 +523,18 @@ source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
+or with [uv](https://docs.astral.sh/uv/) (uses Python 3.12 or newer, like
+`environment.yml`):
+
+```bash
+uv venv --python 3.12
+uv pip install -r requirements.txt
+uv run doit
+```
+
+`uv.toml` lets uv take packages from both PyPI and the PyTorch CPU index, as
+pip does; without it the install stops on `requests`.
+
 Optionally copy `.env.example` to `.env` (nothing in it is required). Then run
 the whole pipeline from the project root:
 

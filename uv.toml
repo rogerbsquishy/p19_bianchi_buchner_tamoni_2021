@@ -1,0 +1,8 @@
+# Settings uv reads automatically (pip ignores this file).
+#
+# requirements.txt adds the PyTorch CPU index so torch installs without the
+# CUDA build. That index also hosts old copies of common packages (requests
+# 2.28.1). By default uv takes each package from the first index that has it,
+# so it would reject requests>=2.32.3. Let it pick the best match across
+# PyPI and the PyTorch index instead, as pip does.
+index-strategy = "unsafe-best-match"
