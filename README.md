@@ -159,7 +159,14 @@ cover holding periods through 2025-12. Select the extension with
   forward rates equal the paper's.
 - **One fewer macro series.** Series with gaps inside the window are dropped.
   `MZMSL`, discontinued in 2021-02, is dropped, so the extended panel has 109
-  series against the paper's 110.
+  series against the paper's 110. Both are below the original paper's 128
+  series in 8 groups, because the current-vintage FRED-MD file has 110 series
+  in 7 groups even in the paper window (issue #4), so the two coverage flags
+  in `validate_data.py` warn on every run.
+- **One yield source.** The extension uses Liu–Wu throughout, with no
+  mid-sample switch to GSW. `validate_data.py --BBT_SAMPLE=extended` adds two
+  stop checks for this: no Liu–Wu month is missing through 2025-12, and the
+  dataset was built from Liu–Wu rather than GSW.
 - **Pipeline tasks.** `doit build_bbt_dataset_ext`, `doit validate_data_ext`,
   and `doit forecast_oos_ext`. The forecast tasks exist only while
   `data_manual/forecasts/oos_forecasts_ext/manifest.json` exists, so a plain
