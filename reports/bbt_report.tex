@@ -248,12 +248,59 @@ when a bond investor most wants them.}
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/figure5_variable_importance.png}
-\caption{Variable importance (absolute input gradients) of the 1-layer
-group-ensemble network, corrigendum timing (compare Figure 5). The most
+\caption{Variable importance (absolute input gradients at the in-sample mean)
+of the 1-layer group-ensemble network, corrigendum timing (compare Figure 5).
+Series are labelled with short FRED-MD descriptions and their codes. The most
 important group is \TopGroupTwo{} for the 2-year bond and \TopGroupTen{} for
-the 10-year bond, whereas the paper finds prices and money and credit most
-important; the stock-market group is absent from our panel.}
+the 10-year bond.}
 \end{figure}
+
+The paper describes its Figure 5 in words: prices and money and credit are
+important at every maturity, the stock market and the labor market matter
+more for short bonds, and output and income and orders and inventories matter
+more for long bonds. Table~\ref{tab:fig5} sets our group ranking against these
+statements with fixed rules: a group is ``important at every maturity'' if it
+is among our top three of \FigFiveNGroups{} groups for both bonds, and a group
+``matters more'' for one end of the curve if its share of importance is larger
+for that bond.
+
+\begin{table}[H]
+\centering\small
+\caption{Our Figure 5 group ranking against the paper's findings, corrigendum
+timing. Shares are each group's percentage of total importance for that bond.
+Our ranking agrees with \FigFiveNAgreeCorr{} of the \FigFiveNCheckedCorr{}
+findings we can check; the stock-market group is not in our panel.}
+\label{tab:fig5}
+\adjustbox{max width=\textwidth}{\input{\outdir/figure5_paper_comparison.tex}}
+\end{table}
+
+The rankings differ. Prices rank \RankPricesTwo{} and \RankPricesTen{} of
+\FigFiveNGroups{} for the 2- and 10-year bonds, and money and credit rank
+\RankMoneyTwo{} and \RankMoneyTen{}, where the paper finds both important at
+every maturity; the maturity patterns for labor, output, and orders also run
+the other way. Four differences between our setup and the paper's can
+contribute:
+\begin{itemize}
+\item \emph{Macro data.} The FRED-MD vintage cannot be obtained by script, so
+  our panel is rebuilt from FRED. It has no stock-market group, the group the
+  paper finds important for short bonds, and only a few of the paper's orders
+  and inventories series, so that group's average rests on very few inputs.
+  The networks also see seven groups instead of eight, which changes what the
+  remaining groups have to capture.
+\item \emph{Not the timing correction.} The paper's Figure 5 comes from the
+  original training window. Under that timing our ranking agrees with
+  \FigFiveNAgreeOrig{} of \FigFiveNCheckedOrig{} findings, so the corrected
+  window does not explain the difference.
+\item \emph{Ensemble size.} Our gradients average the \NNAvg{} best of
+  \NNMC{} networks at each origin; the paper averages 10 of 100. Gradient
+  rankings of small ensembles can be noisy, especially for groups whose
+  shares are close.
+\item \emph{Scaling of the gradients.} We take gradients with respect to the
+  inputs after scaling them to $[-1,1]$, so a series with a few extreme months
+  (for example, many price series in 1974 and 2008) has its typical variation squeezed
+  into a narrow range. The paper does not say how it scales the inputs for
+  this exercise, and a different choice can reorder groups.
+\end{itemize}
 
 \section{Update}
 

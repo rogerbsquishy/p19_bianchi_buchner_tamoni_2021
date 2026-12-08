@@ -200,10 +200,183 @@ _SERIES = [
 ]
 # fmt: on
 
+# Short descriptions of every series, following the FRED-MD data appendix
+# (McCracken and Ng, 2016). Used to label Figure 5 instead of FRED codes.
+# "IP" is industrial production, "ISM" the Institute for Supply Management
+# survey, and "CPI"/"PPI"/"PCE" the consumer, producer, and personal
+# consumption expenditure price indexes.
+DESCRIPTIONS = {
+    # Output and income
+    "RPI": "Real personal income",
+    "W875RX1": "Real personal income ex transfers",
+    "INDPRO": "IP index",
+    "IPFPNSS": "IP: final products and nonindustrial supplies",
+    "IPFINAL": "IP: final products",
+    "IPCONGD": "IP: consumer goods",
+    "IPDCONGD": "IP: durable consumer goods",
+    "IPNCONGD": "IP: nondurable consumer goods",
+    "IPBUSEQ": "IP: business equipment",
+    "IPMAT": "IP: materials",
+    "IPDMAT": "IP: durable materials",
+    "IPNMAT": "IP: nondurable materials",
+    "IPMANSICS": "IP: manufacturing",
+    "IPB51222S": "IP: residential utilities",
+    "IPFUELS": "IP: fuels",
+    "NAPMPI": "ISM: production index",
+    "CUMFNS": "Capacity utilization: manufacturing",
+    # Labor market
+    "HWI": "Help-wanted index",
+    "HWIURATIO": "Help wanted to unemployed ratio",
+    "CLF16OV": "Civilian labor force",
+    "CE16OV": "Civilian employment",
+    "UNRATE": "Unemployment rate",
+    "UEMPMEAN": "Average duration of unemployment",
+    "UEMPLT5": "Unemployed less than 5 weeks",
+    "UEMP5TO14": "Unemployed 5-14 weeks",
+    "UEMP15OV": "Unemployed 15 weeks and over",
+    "UEMP15T26": "Unemployed 15-26 weeks",
+    "UEMP27OV": "Unemployed 27 weeks and over",
+    "CLAIMSx": "Initial unemployment claims",
+    "PAYEMS": "Employees: total nonfarm",
+    "USGOOD": "Employees: goods-producing",
+    "CES1021000001": "Employees: mining and logging",
+    "USCONS": "Employees: construction",
+    "MANEMP": "Employees: manufacturing",
+    "DMANEMP": "Employees: durable goods",
+    "NDMANEMP": "Employees: nondurable goods",
+    "SRVPRD": "Employees: service-providing",
+    "USTPU": "Employees: trade, transport, utilities",
+    "USWTRADE": "Employees: wholesale trade",
+    "USTRADE": "Employees: retail trade",
+    "USFIRE": "Employees: financial activities",
+    "USGOVT": "Employees: government",
+    "CES0600000007": "Avg weekly hours: goods-producing",
+    "AWOTMAN": "Avg weekly overtime hours: manufacturing",
+    "AWHMAN": "Avg weekly hours: manufacturing",
+    "NAPMEI": "ISM: employment index",
+    "CES0600000008": "Avg hourly earnings: goods-producing",
+    "CES2000000008": "Avg hourly earnings: construction",
+    "CES3000000008": "Avg hourly earnings: manufacturing",
+    # Housing
+    "HOUST": "Housing starts: total",
+    "HOUSTNE": "Housing starts: Northeast",
+    "HOUSTMW": "Housing starts: Midwest",
+    "HOUSTS": "Housing starts: South",
+    "HOUSTW": "Housing starts: West",
+    "PERMIT": "Housing permits: total",
+    "PERMITNE": "Housing permits: Northeast",
+    "PERMITMW": "Housing permits: Midwest",
+    "PERMITS": "Housing permits: South",
+    "PERMITW": "Housing permits: West",
+    # Consumption, orders, and inventories
+    "DPCERA3M086SBEA": "Real personal consumption expenditures",
+    "CMRMTSPLx": "Real manufacturing and trade sales",
+    "RETAILx": "Retail and food services sales",
+    "NAPM": "ISM: PMI composite index",
+    "NAPMNOI": "ISM: new orders index",
+    "NAPMSDI": "ISM: supplier deliveries index",
+    "NAPMII": "ISM: inventories index",
+    "ACOGNO": "New orders: consumer goods",
+    "AMDMNOx": "New orders: durable goods",
+    "ANDENOx": "New orders: nondefense capital goods",
+    "AMDMUOx": "Unfilled orders: durable goods",
+    "BUSINVx": "Total business inventories",
+    "ISRATIOx": "Inventories to sales ratio",
+    "UMCSENTx": "Consumer sentiment index",
+    # Money and credit
+    "M1SL": "M1 money stock",
+    "M2SL": "M2 money stock",
+    "M2REAL": "Real M2 money stock",
+    "AMBSL": "Adjusted monetary base",
+    "BOGMBASE": "Monetary base",
+    "TOTRESNS": "Total bank reserves",
+    "NONBORRES": "Nonborrowed bank reserves",
+    "BUSLOANS": "Commercial and industrial loans",
+    "REALLN": "Real estate loans",
+    "NONREVSL": "Nonrevolving consumer credit",
+    "CONSPI": "Nonrevolving credit to personal income",
+    "MZMSL": "MZM money stock",
+    "DTCOLNVHFNM": "Consumer motor vehicle loans",
+    "DTCTHFNM": "Consumer loans and leases",
+    "INVEST": "Securities in bank credit",
+    # Interest and exchange rates
+    "FEDFUNDS": "Federal funds rate",
+    "CP3Mx": "3-month commercial paper rate",
+    "TB3MS": "3-month Treasury bill",
+    "TB6MS": "6-month Treasury bill",
+    "GS1": "1-year Treasury rate",
+    "GS5": "5-year Treasury rate",
+    "GS10": "10-year Treasury rate",
+    "AAA": "Aaa corporate bond yield",
+    "BAA": "Baa corporate bond yield",
+    "COMPAPFFx": "3-month commercial paper minus fed funds",
+    "TB3SMFFM": "3-month Treasury minus fed funds",
+    "TB6SMFFM": "6-month Treasury minus fed funds",
+    "T1YFFM": "1-year Treasury minus fed funds",
+    "T5YFFM": "5-year Treasury minus fed funds",
+    "T10YFFM": "10-year Treasury minus fed funds",
+    "AAAFFM": "Aaa corporate minus fed funds",
+    "BAAFFM": "Baa corporate minus fed funds",
+    "TWEXMMTH": "Trade-weighted dollar: major currencies",
+    "TWEXAFEGSMTHx": "Trade-weighted dollar index",
+    "EXSZUSx": "Swiss franc per U.S. dollar",
+    "EXJPUSx": "Japanese yen per U.S. dollar",
+    "EXUSUKx": "U.S. dollars per British pound",
+    "EXCAUSx": "Canadian dollars per U.S. dollar",
+    # Prices
+    "WPSFD49207": "PPI: finished goods",
+    "WPSFD49502": "PPI: finished consumer goods",
+    "WPSID61": "PPI: intermediate materials",
+    "WPSID62": "PPI: crude materials",
+    "PPIFGS": "PPI: finished goods",
+    "PPIFCG": "PPI: finished consumer goods",
+    "PPIITM": "PPI: intermediate materials",
+    "PPICRM": "PPI: crude materials",
+    "OILPRICEx": "Crude oil price (WTI)",
+    "PPICMM": "PPI: metals and metal products",
+    "NAPMPRI": "ISM: prices index",
+    "CPIAUCSL": "CPI: all items",
+    "CPIAPPSL": "CPI: apparel",
+    "CPITRNSL": "CPI: transportation",
+    "CPIMEDSL": "CPI: medical care",
+    "CUSR0000SAC": "CPI: commodities",
+    "CUUR0000SAD": "CPI: durables",
+    "CUSR0000SAD": "CPI: durables",
+    "CUSR0000SAS": "CPI: services",
+    "CPIULFSL": "CPI: all items less food",
+    "CUUR0000SA0L2": "CPI: all items less shelter",
+    "CUSR0000SA0L2": "CPI: all items less shelter",
+    "CUSR0000SA0L5": "CPI: all items less medical care",
+    "PCEPI": "PCE price index",
+    "DDURRG3M086SBEA": "PCE prices: durable goods",
+    "DNDGRG3M086SBEA": "PCE prices: nondurable goods",
+    "DSERRG3M086SBEA": "PCE prices: services",
+    # Stock market
+    "S&P 500": "S&P 500 index",
+    "S&P: indust": "S&P industrials index",
+    "S&P div yield": "S&P dividend yield",
+    "S&P PE ratio": "S&P price-earnings ratio",
+    "VXOCLSx": "VXO volatility index",
+    "VIXCLSx": "VIX volatility index",
+}
+
+
+def describe(series_id):
+    """Short description of a FRED-MD series, or the id itself if unknown.
+
+    >>> describe("USFIRE")
+    'Employees: financial activities'
+    >>> describe("NOT_A_SERIES")
+    'NOT_A_SERIES'
+    """
+    return DESCRIPTIONS.get(series_id, series_id)
+
+
 FRED_MD_METADATA = pd.DataFrame(
     _SERIES, columns=["fred_md_id", "tcode", "group", "fred_id"]
 ).set_index("fred_md_id")
 FRED_MD_METADATA["group_name"] = FRED_MD_METADATA["group"].map(GROUP_NAMES)
+FRED_MD_METADATA["description"] = FRED_MD_METADATA.index.map(describe)
 
 
 def get_group(series_id):

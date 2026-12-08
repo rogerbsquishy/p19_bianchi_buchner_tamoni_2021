@@ -23,6 +23,7 @@
 # 2. Data validation against the GSW curve
 # 3. Out-of-sample $R^2$ against the paper and the corrigendum
 # 4. Economic value
+# 5. Which macro variables matter, and why our ranking differs from the paper
 
 # %%
 from pathlib import Path
@@ -124,5 +125,82 @@ display(cer[[c for c in cer.columns if not c.endswith("_p")]].round(2))
 # %%
 display(pd.read_csv(OUTPUT_DIR / "table6_sharpe.csv", index_col=0).round(2))
 
+# %% [markdown]
+# ## 5. Which macro variables matter
+#
+# Figure 5 measures each macro series' importance as the absolute gradient of
+# the group-ensemble network's forecast with respect to that input, at the
+# in-sample mean, averaged over the out-of-sample period. Bars are labelled
+# with short FRED-MD descriptions and the series code.
+
 # %%
 display(Image(OUTPUT_DIR / "figure5_variable_importance.png", width=900))
+
+# %% [markdown]
+# ### Comparison with the paper
+#
+# Unlike the tables, the paper describes its Figure 5 only in words:
+#
+# - prices and money and credit are important at every maturity;
+# - the stock market and the labor market matter more for short bonds;
+# - output and income and orders and inventories matter more for long bonds.
+#
+# `variable_importance.py` checks our group ranking against each statement
+# with fixed rules. A group is "important at every maturity" if it is in our
+# top three groups for both the 2- and the 10-year bond. A group "matters
+# more" for one end of the curve if its share of importance is larger for
+# that bond. A group the paper names but our panel lacks is reported as
+# missing, not as a disagreement.
+
+# %%
+comparison = pd.read_csv(OUTPUT_DIR / "figure5_paper_comparison.csv", index_col=0)
+display(comparison.fillna(""))
+
+# %%
+for suffix, timing in (("", "corrigendum"), ("_lookahead", "original")):
+    comp = pd.read_csv(
+        OUTPUT_DIR / f"figure5_paper_comparison{suffix}.csv", index_col=0
+    )
+    agree = (comp["agrees"] == "yes").sum()
+    checked = comp["agrees"].isin(["yes", "no"]).sum()
+    print(
+        f"{timing} timing: our ranking agrees with {agree} of {checked} checkable findings"
+    )
+n_groups = int(comparison["rank 2y"].max())
+for group in ("Prices", "Money and credit"):
+    r2, r10 = comparison.loc[group, ["rank 2y", "rank 10y"]].astype(int)
+    print(f"{group}: rank {r2} (2-year) and {r10} (10-year) of {n_groups} groups")
+
+# %% [markdown]
+# ### Why our ranking differs
+#
+# Figure 5 is where our results differ most clearly from the paper's
+# conclusions. Elsewhere the remaining gaps are mostly in size rather than
+# direction (section 3 and the README's known gaps): for example, the
+# networks are below the corrigendum's $R^2_{OOS}$ under the corrected timing.
+# Four differences between our setup and the paper's can contribute here:
+#
+# 1. **Macro data.** The FRED-MD vintage files cannot be obtained by script
+#    (the St. Louis Fed's file server rejects automated downloads), so our
+#    panel is rebuilt series by series from FRED. It has no stock-market
+#    group, which the paper finds important for short bonds, and only a few of
+#    the paper's orders and inventories series, so that group's average rests
+#    on very few inputs. The networks also see seven groups instead of eight,
+#    which changes what the remaining groups have to capture.
+# 2. **Not the timing correction.** The paper's Figure 5 comes from the
+#    original training window. The counts above show that our ranking
+#    disagrees just as much under that timing, so the corrected window is not
+#    the cause.
+# 3. **Ensemble size.** Our gradients average the best networks of a smaller
+#    ensemble than the paper's 10 of 100 (see `src/settings.py`). Gradient
+#    rankings of small ensembles can be noisy, especially for groups with
+#    similar shares.
+# 4. **Scaling of the gradients.** We take gradients with respect to the
+#    inputs after scaling them to $[-1, 1]$, so a series with a few extreme
+#    months (for example, many price series in 1974 and 2008) has its typical
+#    variation squeezed into a narrow range. The paper does not say how it
+#    scales the inputs for this exercise, and a different choice can reorder
+#    the groups.
+#
+# The report (`reports/bbt_report.pdf`, "Which macro variables matter") gives
+# the same comparison and explanation.
