@@ -32,7 +32,19 @@ portfolio, computed separately for NBER expansion and recession months (FRED
 
 Outputs (``OUTPUT_DIR``, ``_lookahead`` suffix for the look-ahead timing):
 ``table5_cer.csv/.tex`` (original layout), ``table5_cer_corrigendum.csv/.tex``
-(R3 layout), ``table6_sharpe.csv/.tex``.
+(R3 layout), ``table6_sharpe.csv/.tex``, and
+``table5_all_diagnostics.csv/.tex`` (why the multivariate CERs differ from the
+paper; see ``allocation_diagnostics()``).
+
+Why the multivariate ("All") column is fragile
+----------------------------------------------
+Forecast errors at adjacent maturities are almost perfectly correlated, so the
+six-maturity covariance estimate is close to singular. ``Sigma^{-1} xr_hat``
+then turns small differences between the forecasts at neighbouring maturities
+into large long-short positions, and almost every weight ends at -1 or 2, for
+the EH investor as well as the models. The CER then depends on which bound
+each weight hits, which ``R2OOS`` does not measure, and it moves by several
+percentage points when the bounds or the covariances are changed.
 """
 
 from pathlib import Path
@@ -82,11 +94,26 @@ def ewma_cov(errors, t, gap, alpha=ALPHA):
     return (past * w[:, None]).T @ past
 
 
-def realized_utilities(forecast, realized, prefill_errors, assets, gap):
+def realized_utilities(
+    forecast,
+    realized,
+    prefill_errors,
+    assets,
+    gap,
+    bounds=(W_MIN, W_MAX),
+    diagonal=False,
+    details=False,
+):
     """Utility series and portfolio excess returns for one model.
 
     ``forecast`` and ``realized`` are DataFrames (percent) on the full date
     index; ``forecast`` is NaN outside the out-of-sample period.
+
+    ``bounds`` winsorizes each weight (``None`` leaves them unrestricted) and
+    ``diagonal=True`` drops the covariances between maturities; both are only
+    used by ``allocation_diagnostics()``. With ``details=True`` the weights
+    before winsorizing and the condition number of the covariance estimate are
+    returned as well.
     """
     f = forecast[assets].to_numpy() / 100
     y = realized[assets].to_numpy() / 100
@@ -95,16 +122,25 @@ def realized_utilities(forecast, realized, prefill_errors, assets, gap):
     errors = np.where(oos[:, None], y - f, errors)
     util = np.full(len(f), np.nan)
     port = np.full(len(f), np.nan)
+    raw = np.full(f.shape, np.nan)
+    cond = np.full(len(f), np.nan)
     for t in np.flatnonzero(oos):
         S = ewma_cov(errors, t, gap)
         if S is None:
             continue
+        if diagonal:
+            S = np.diag(np.diag(S))
         w = np.linalg.solve(S, f[t]) / GAMMA
-        w = np.clip(w, W_MIN, W_MAX)
+        raw[t], cond[t] = w, np.linalg.cond(S)
+        if bounds is not None:
+            w = np.clip(w, *bounds)
         port[t] = w @ y[t]
         util[t] = port[t] - GAMMA / 2 * w @ S @ w
     idx = forecast.index
-    return pd.Series(util, index=idx), pd.Series(port, index=idx)
+    out = pd.Series(util, index=idx), pd.Series(port, index=idx)
+    if details:
+        out += (pd.DataFrame(raw, index=idx, columns=assets), pd.Series(cond, index=idx))
+    return out
 
 
 def dm_hln_pvalue(d, h=HORIZON, maxlags=12):
@@ -149,6 +185,37 @@ class Allocation:
         v = self.utilities(versus, assets_key)[0].loc[self.oos]
         d = (u - v).dropna()
         return 100 * d.mean(), dm_hln_pvalue(d)
+
+    def variant_cer(self, model, assets_key, **variant):
+        """CER (percent) over the EH investor when both use ``variant``
+        (keyword arguments of ``realized_utilities``)."""
+
+        def u(m):
+            return realized_utilities(
+                self.forecasts[m],
+                self.realized,
+                self.prefill,
+                self.ASSET_SETS[assets_key],
+                self.gap,
+                **variant,
+            )[0].loc[self.oos]
+
+        return 100 * (u(model) - u(BENCHMARK)).dropna().mean()
+
+    def weight_stats(self, model, assets_key):
+        """Share of weights the winsorizing changes (percent) and the median
+        condition number of the covariance estimate."""
+        _, _, raw, cond = realized_utilities(
+            self.forecasts[model],
+            self.realized,
+            self.prefill,
+            self.ASSET_SETS[assets_key],
+            self.gap,
+            details=True,
+        )
+        raw = raw.loc[self.oos].dropna().to_numpy()
+        clipped = (raw < W_MIN) | (raw > W_MAX)
+        return 100 * clipped.mean(), float(cond.loc[self.oos].median())
 
 
 def _fmt(v, p=None):
@@ -221,6 +288,88 @@ def table5_latex(df, caption):
     return "\n".join(lines)
 
 
+# Variants of the multivariate allocation in ``allocation_diagnostics()``
+VARIANTS: dict = {
+    "CER All, paper rule": {},
+    "CER All, no bounds": {"bounds": None},
+    "CER All, diagonal covariance": {"diagonal": True},
+}
+
+
+def adjacent_error_corr(forecast, realized, index):
+    """Mean correlation of forecast errors between adjacent maturities."""
+    e = (realized[MATS] - forecast[MATS]).loc[index].dropna()
+    return float(np.mean([e[a].corr(e[b]) for a, b in zip(MATS, MATS[1:])]))
+
+
+def allocation_diagnostics(alloc, spec=TABLE5_ORIGINAL):
+    """Why the multivariate ("All") CERs are fragile, for the Table 5 models.
+
+    One row per Table 5 model and one for the EH (historical-mean) benchmark:
+    the share of weights that hit the ``[-1, 2]`` bounds in the 10-year and
+    the multivariate allocation, the median condition number of the
+    multivariate covariance estimate, the mean error correlation between
+    adjacent maturities, and the multivariate CER under the paper's rule,
+    without the bounds, and with the covariances between maturities set to
+    zero (each variant applied to the model and the EH investor alike).
+    """
+    rows = []
+    models = [(f"{label}, {tag}", m, paper[4 + j])
+              for label, (pair, paper) in spec.items()
+              for j, (tag, m) in enumerate(zip(("fwd rates", "fwd + macro"), pair))]
+    models.append(("EH benchmark (historical mean)", BENCHMARK, np.nan))
+    for label, m, paper in models:
+        if m not in alloc.forecasts:
+            continue
+        ten, _ = alloc.weight_stats(m, "10y")
+        share, cond = alloc.weight_stats(m, "All")
+        row = {
+            "row": label,
+            "model": m,
+            "weights at bounds, 10y (%)": ten,
+            "weights at bounds, All (%)": share,
+            "median condition number, All": cond,
+            "adjacent error corr.": adjacent_error_corr(
+                alloc.forecasts[m], alloc.realized, alloc.oos
+            ),
+            "CER All, paper": paper,
+        }
+        for name, variant in VARIANTS.items():
+            row[name] = np.nan if m == BENCHMARK else alloc.variant_cer(m, "All", **variant)
+        rows.append(row)
+    return pd.DataFrame(rows).set_index("row")
+
+
+def diagnostics_latex(df, caption):
+    """LaTeX tabular for ``allocation_diagnostics()``."""
+    lines = [
+        r"\begin{tabular}{lrrrrrrrr}",
+        r"\toprule",
+        r" & \multicolumn{2}{c}{Weights at bounds (\%)} & Median & Adj. error"
+        r" & \multicolumn{4}{c}{CER All (\%)} \\",
+        r"\cmidrule(lr){2-3}\cmidrule(lr){6-9}",
+        r" & 10y & All & cond. no. & corr. & Paper & Paper rule & No bounds"
+        r" & Diagonal $\Sigma$ \\",
+        r"\midrule",
+    ]
+
+    def fmt(v, spec):
+        return "" if pd.isna(v) else format(v, spec)
+
+    for label, r in df.iterrows():
+        vals = [
+            fmt(r["weights at bounds, 10y (%)"], ".0f"),
+            fmt(r["weights at bounds, All (%)"], ".0f"),
+            fmt(r["median condition number, All"], ",.0f"),
+            fmt(r["adjacent error corr."], ".3f"),
+            fmt(r["CER All, paper"], ".2f"),
+            *(fmt(r[k], ".2f") for k in VARIANTS),
+        ]
+        lines.append(f"{label} & " + " & ".join(vals) + r" \\")
+    lines += [r"\bottomrule", r"\end{tabular}", "", f"% {caption}"]
+    return "\n".join(lines)
+
+
 def sharpe(x):
     x = pd.Series(x).dropna()
     return float(x.mean() / x.std()) if len(x) > 2 else np.nan
@@ -286,6 +435,15 @@ def main():
         with pd.option_context("display.width", 200, "display.precision", 3):
             print(f"\nTable 5 Panel A ({layout} layout)")
             print(df[show].to_string())
+
+    diag = allocation_diagnostics(alloc)
+    diag.round(4).to_csv(OUTPUT_DIR / f"table5_all_diagnostics{RUN_SUFFIX}.csv")
+    (OUTPUT_DIR / f"table5_all_diagnostics{RUN_SUFFIX}.tex").write_text(
+        diagnostics_latex(diag, f"Multivariate allocation diagnostics, {timing} timing.")
+    )
+    with pd.option_context("display.width", 200, "display.precision", 3):
+        print("\nMultivariate allocation diagnostics")
+        print(diag.drop(columns="model").to_string())
 
     t6 = table6(alloc, load_usrec())
     t6.round(4).to_csv(OUTPUT_DIR / f"table6_sharpe{RUN_SUFFIX}.csv")
