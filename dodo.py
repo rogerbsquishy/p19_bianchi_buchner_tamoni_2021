@@ -269,6 +269,7 @@ CRISIS_OUTPUTS = [
         "crisis_rule_comparison",
         "crisis_sensitivity_grid",
         "crisis_pre1989_choice",
+        "crisis_rule_summary",
     ]
     for ext in ("csv", "tex")
 ] + [OUTPUT_DIR / "crisis_measure.png"]
@@ -448,14 +449,34 @@ def _crisis_regimes_task(suffix, flag, dataset, validate_task):
                 OUTPUT_DIR / f"{name}{suffix}.{ext}"
                 for name in CRISIS_REGIME_OUTPUTS
                 for ext in ("csv", "tex")
-            ],
-            OUTPUT_DIR / f"crisis_regime_r2oos{suffix}.png",
+            ]
         ],
         "file_dep": [
             "./src/calc_crisis_regimes.py",
             DATA_DIR / "crisis_measure.parquet",
             *dataset,
             *_forecast_deps(f"oos_forecasts{suffix}"),
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
+
+
+def task_stress_regression_both():
+    """Extension (#15): the report's Test 2 table, both samples side by side"""
+    return {
+        "actions": ["python ./src/calc_stress_regression.py --both-samples"],
+        "targets": [
+            OUTPUT_DIR / "stress_regression_both.csv",
+            OUTPUT_DIR / "stress_regression_both.tex",
+        ],
+        "file_dep": [
+            "./src/calc_stress_regression.py",
+            *[
+                OUTPUT_DIR / f"{name}{suffix}.csv"
+                for name in ("stress_regression_r2oos", "stress_regression_coefficients")
+                for suffix in ("", "_ext")
+            ],
         ],
         "clean": True,
         "verbosity": 2,
@@ -470,6 +491,28 @@ def task_crisis_regimes():
 def task_crisis_regimes_ext():
     """Extension (#14): the same split on the extended sample (outputs end in _ext)"""
     return _crisis_regimes_task(*STRESS_SAMPLES[1])
+
+
+def task_crisis_regimes_both():
+    """Extension (#14): the report's Test 1 figure and drop-one table, both samples"""
+    return {
+        "actions": ["python ./src/calc_crisis_regimes.py --both-samples"],
+        "targets": [
+            OUTPUT_DIR / "crisis_regime_r2oos.png",
+            OUTPUT_DIR / "crisis_regime_drop_one_both.csv",
+            OUTPUT_DIR / "crisis_regime_drop_one_both.tex",
+        ],
+        "file_dep": [
+            "./src/calc_crisis_regimes.py",
+            *[
+                OUTPUT_DIR / f"{name}{suffix}.csv"
+                for name in CRISIS_REGIME_OUTPUTS
+                for suffix in ("", "_ext")
+            ],
+        ],
+        "clean": True,
+        "verbosity": 2,
+    }
 
 
 def task_evaluate_oos():
@@ -570,6 +613,21 @@ OUTPUT_FILES = [
         "reconciliation_r2oos.tex",
         "reconciliation_scatter.png",
     ]
+] + [  # the credit-stress extension (#13, #14, #15), quoted in the report, both samples
+    *CRISIS_OUTPUTS,
+    *[
+        OUTPUT_DIR / f"{name}{suffix}.{ext}"
+        for name in STRESS_REGRESSION_TABLES + CRISIS_REGIME_OUTPUTS
+        for suffix in ("", "_ext")
+        for ext in ("csv", "tex")
+    ],
+    *[OUTPUT_DIR / f"stress_regression{suffix}.png" for suffix in ("", "_ext")],
+    OUTPUT_DIR / "crisis_regime_r2oos.png",
+    *[
+        OUTPUT_DIR / f"{name}.{ext}"
+        for name in ("stress_regression_both", "crisis_regime_drop_one_both")
+        for ext in ("csv", "tex")
+    ],
 ]
 
 

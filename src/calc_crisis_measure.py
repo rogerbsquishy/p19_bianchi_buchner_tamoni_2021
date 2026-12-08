@@ -45,6 +45,8 @@ Outputs (``OUTPUT_DIR``):
   flag: average VIX in flagged and other months, the correlation of the spread
   with VIX, the share of flagged months in NBER recessions, and the listed
   episodes the flag catches outside recessions.
+- ``crisis_rule_summary.csv/.tex``: the report's appendix table, the rule
+  comparison's main columns with the pre-1989 check next to each rule.
 - ``crisis_pre1989_choice.csv/.tex``: every rule scored only on the years
   before the out-of-sample period, so the choice of rule does not rest on the
   period the tests use.
@@ -52,6 +54,7 @@ Outputs (``OUTPUT_DIR``):
   shaded, the change against its threshold, and the VIX splits.
 """
 
+import re
 from pathlib import Path
 
 import numpy as np
@@ -97,16 +100,16 @@ EPISODES_BEFORE_OOS = {name: window for name, window in STRESS_EPISODES.items() 
 # Notes printed under each LaTeX table, so the caveats travel with the numbers
 SELECTION_NOTE = ("The proposed rule was chosen after comparing these rules on the same list of episodes, "
                   "so this table flatters it.")
-TABLE_NOTES = {"crisis_episodes": ("Episodes were listed before any rule was run. The flag uses a change over "
+TABLE_NOTES = {"crisis_episodes": ("Episodes were listed before any rule was run. The indicator uses a change over "
                                    "several months, so it turns on after stress has begun: \\emph{Yes} means "
-                                   "the flag was on while stress was underway, not that it predicted the event."),
+                                   "the indicator was on while stress was underway, not that it predicted the event."),
                "crisis_rule_comparison": (SELECTION_NOTE + " The Chicago Fed NFCI is re-estimated every week, "
                                           "so its past values change; it is kept as a robustness check only. "
                                           f"Months from {COMPARISON_START} to {COMPARISON_END}."),
                "crisis_sensitivity_grid": (SELECTION_NOTE + " The main results are reported next to every cell "
                                            "of this grid."),
                "crisis_validation": ("VIX (FRED VIXCLS) starts in 1990, so the VIX rows cover 1990 onward. A "
-                                     "sanity check, not proof: the flag and VIX both rise in market stress."),
+                                     "sanity check, not proof: the indicator and the VIX both rise in market stress."),
                "crisis_pre1989_choice": (f"Every rule scored only on the years before {OOS_START[:4]}, so the "
                                          "choice of rule does not rest on the period the tests use.")}
 
@@ -602,7 +605,7 @@ def plot_crisis_measure(dataset, path):
     Plot the spread and the flag, the change against its threshold, and the VIX splits.
 
     Each panel's title sits above its legend, and both sit above the plot area, so no legend covers the data.
-    The technical definition of the flag is the subtitle under the main title.
+    The figure has no overall title: like the replication figures, it is titled by its caption in the report.
 
     Args:
         dataset (pd.DataFrame): Output of ``build_crisis_dataset``.
@@ -622,7 +625,6 @@ def plot_crisis_measure(dataset, path):
     oos_start = month_end(OOS_START)
     BPS_PER_PP = 100  # spreads are stored in percentage points; the figure shows basis points
     percentile = f"{THRESHOLD_QUANTILE * 100:.0f}th"  # e.g. "90th"
-    change_words = {1: "one", 3: "three", 6: "six"}.get(CHANGE_MONTHS, str(CHANGE_MONTHS))
 
     def shade_runs(ax, flag, color, label):
         """
@@ -636,7 +638,7 @@ def plot_crisis_measure(dataset, path):
         """
         Put the panel title above the plot on the left, with the legend in its own row just below the title.
         """
-        ax.set_title(title, loc="left", fontsize=11, fontweight="bold", pad=24)
+        ax.set_title(title, loc="left", fontsize=11, pad=24)
         handles, labels = (handles, labels) if handles else ax.get_legend_handles_labels()
         legend = ax.legend(handles, labels, loc="lower left", bbox_to_anchor=(0, 1.0), ncol=len(handles),
                            frameon=False, fontsize=9.5, handlelength=2, columnspacing=1.5, borderaxespad=0.3)
@@ -646,50 +648,45 @@ def plot_crisis_measure(dataset, path):
 
     fig, (ax_spread, ax_change, ax_vix) = plt.subplots(3, 1, figsize=(11, 10.5), sharex=True,
                                                        gridspec_kw={"height_ratios": [3, 2, 2]})
-    fig.subplots_adjust(left=0.08, right=0.89, top=0.84, bottom=0.07, hspace=0.36)
-    fig.text(0.07, 0.965, "Identifying Credit Market Stress Through Rapid Spread Widening",
-             fontsize=14, fontweight="bold", va="top")
-    fig.text(0.07, 0.938, f"Credit stress is identified when the {change_words}-month widening of the Baa–Treasury "
-                          f"spread exceeds the {percentile} percentile\nof historical {change_words}-month spread "
-                          "changes.", fontsize=10.5, style="italic", color="dimgray", va="top", linespacing=1.4)
+    fig.subplots_adjust(left=0.08, right=0.89, top=0.93, bottom=0.05, hspace=0.36)
 
     # Panel A: the spread, with recessions and flagged months shaded
-    shade_runs(ax_spread, recession, "grey", "NBER Recession")
-    shade_runs(ax_spread, stress, "tab:red", "Credit Stress Episode")
+    shade_runs(ax_spread, recession, "grey", "NBER recession")
+    shade_runs(ax_spread, stress, "tab:red", "Stress months")
     ax_spread.plot(dataset.index, dataset["baa_treasury_spread"] * BPS_PER_PP, color="black", lw=1,
-                   label="Baa–Treasury Spread")
-    ax_spread.set_ylabel("Credit Spread (bps)")
+                   label="Baa–Treasury spread")
+    ax_spread.set_ylabel("Credit spread (bp)")
     handles, labels = ax_spread.get_legend_handles_labels()
-    order = [labels.index(name) for name in ("Baa–Treasury Spread", "Credit Stress Episode", "NBER Recession")]
-    label_panel(ax_spread, "Corporate Credit Spreads, Stress Episodes, and Recessions",
+    order = [labels.index(name) for name in ("Baa–Treasury spread", "Stress months", "NBER recession")]
+    label_panel(ax_spread, "(a)",
                 [handles[i] for i in order], [labels[i] for i in order])
 
     # Panel B: the change and the threshold it must beat
     ax_change.plot(dataset.index, dataset["baa_treasury_change"] * BPS_PER_PP, color="black", lw=0.8,
-                   label=f"{CHANGE_MONTHS}-Month Spread Change")
+                   label=f"{CHANGE_MONTHS}-month spread change")
     ax_change.plot(dataset.index, dataset["baa_treasury_threshold"] * BPS_PER_PP, color="tab:red", lw=1.2,
-                   label=f"Historical {percentile} Percentile")
+                   label=f"Historical {percentile} percentile")
     ax_change.axhline(0, color="grey", lw=0.5)
-    ax_change.set_ylabel("Spread Change (bps)")
-    label_panel(ax_change, f"{change_words.capitalize()}-Month Spread Changes vs. Historical Stress Threshold")
+    ax_change.set_ylabel("Spread change (bp)")
+    label_panel(ax_change, "(b)")
 
     # Panel C: VIX and the safe-haven score (robustness splits for Test 1)
     vix = dataset["vix"].dropna()
     ax_vix.plot(vix.index, vix, color="black", lw=0.8, label="VIX")
     ax_vix.axhline(VIX_STRESS_LEVEL, color="tab:red", lw=1, ls="--",
-                   label=f"High-Volatility Threshold (VIX = {VIX_STRESS_LEVEL:g})")
-    ax_vix.set_ylabel("Implied Equity Volatility (VIX)")
+                   label=f"High-volatility threshold (VIX = {VIX_STRESS_LEVEL:g})")
+    ax_vix.set_ylabel("Implied equity volatility (VIX)")
     ax_score = ax_vix.twinx()
     ax_score.plot(dataset.index, dataset["safe_haven_score"], color="tab:blue", lw=1,
-                  label="Safe-Haven Score (Right Axis)")
+                  label="Safe-haven score (right axis)")
     ax_score.axhline(SAFE_HAVEN_CUTOFF, color="tab:blue", lw=0.5, ls=":")
     ax_score.set_ylim(-1, 1)
-    ax_score.set_ylabel(f"Safe-Haven Score \n(VIX-10Y Yield {SAFE_HAVEN_WINDOW_MONTHS}-Month Correlation)",
+    ax_score.set_ylabel(f"Safe-haven score\n(VIX-10Y yield {SAFE_HAVEN_WINDOW_MONTHS}-month correlation)",
                         color="tab:blue")
     ax_score.tick_params(axis="y", colors="tab:blue")
     vix_handles, vix_labels = ax_vix.get_legend_handles_labels()
     score_handles, score_labels = ax_score.get_legend_handles_labels()
-    label_panel(ax_vix, "Cross-Checking Credit Stress with Market Volatility and Safe-Haven Behavior",
+    label_panel(ax_vix, "(c)",
                 vix_handles + score_handles, vix_labels + score_labels)
 
     # Out-of-sample start: a line through every panel, labelled once at the top of panel A
@@ -698,27 +695,134 @@ def plot_crisis_measure(dataset, path):
     ax_spread.annotate(f"Out-of-sample\nstarts {OOS_START[:4]}", xy=(oos_start, 1), xycoords=("data", "axes fraction"),
                        xytext=(6, -6), textcoords="offset points", va="top", fontsize=9.5, color="tab:blue",
                        bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "none", "alpha": 0.9})
-    ax_vix.set_xlabel("Year")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
 
-def save_table(table, name, float_format="%.2f"):
+# The report's conventions, applied to table text in LaTeX only (the CSV files keep their labels):
+# en dashes in year ranges and between spread legs, and "stress months" / "indicator" for the flag.
+LATEX_REPLACEMENTS = [(r"(?<!\d)(\d{4})-(\d{4}|1[3-9]|[2-9]\d)(?!\d)", r"\1--\2"),  # 1990-2025, 1974-75; not 1973-11
+                      (r"\bBaa-(Aaa|Treasury)\b", r"Baa--\1"),
+                      ("–", "--"),
+                      (r"\bflag on during the episode\b", "indicator on during the episode"),
+                      (r"\bfirst flagged month\b", "first stress month"),
+                      (r"\bflagged months\b", "stress months"),
+                      (r"\bother months\b", "normal months"),
+                      (r"\brecession months flagged\b", "recession months classified as stress"),
+                      (r"\bflag (on|off)\b", r"indicator \1"),
+                      (r"\bBaa--Aaa flag\b", "Baa--Aaa indicator"),
+                      (r"\(proposed\)", "(baseline)"),
+                      (r"^Proposed rule\b", "Baseline rule")]
+
+
+def latex_text(text):
+    """
+    Apply the report's conventions to one table label or cell (dashes and terminology); other values pass through.
+
+    Args:
+        text (object): Label or cell value.
+
+    Returns:
+        object: The text with ``LATEX_REPLACEMENTS`` applied, or the value unchanged if it is not a string.
+
+    >>> latex_text("1974-75 oil-shock recession"), latex_text("1973-11 to 1975-03")
+    ('1974--75 oil-shock recession', '1973-11 to 1975-03')
+    >>> latex_text("Average VIX, flagged months (1990-2025)"), latex_text("PCA(10) + Baa-Aaa flag vs. PCA(10)")
+    ('Average VIX, stress months (1990--2025)', 'PCA(10) + Baa--Aaa indicator vs. PCA(10)')
+    """
+    if not isinstance(text, str):
+        return text
+    for pattern, replacement in LATEX_REPLACEMENTS:
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
+def latex_frame(table):
+    """
+    Lay a table out as the report's other tables are: one header row, capitalized headers.
+
+    Named index levels become ordinary columns, and a repeated label in the first of several levels is
+    shown once per group.
+
+    Args:
+        table (pd.DataFrame or pd.Series): Table as saved to CSV.
+
+    Returns:
+        tuple of (pd.DataFrame, bool): The table to write, and whether its index should still be written.
+
+    >>> table = pd.DataFrame({"p": [0.8, 0.5, 0.3]},
+    ...                      index=pd.MultiIndex.from_tuples([("Main", "a"), ("Main", "b"), ("Grid", "c")],
+    ...                                                      names=["group", "comparison"]))
+    >>> frame, keep_index = latex_frame(table)
+    >>> list(frame.columns), list(frame["Group"]), keep_index
+    (['Group', 'Comparison', 'P'], ['Main', '', 'Grid'], False)
+    """
+    frame = table.to_frame() if isinstance(table, pd.Series) else table
+    named = [level for level in frame.index.names if level]
+    if named:
+        frame = frame.reset_index()
+        if len(named) > 1:
+            first = frame[named[0]]
+            frame[named[0]] = first.where(first.ne(first.shift()), "")
+    frame = frame.rename(columns=latex_text, index=latex_text)  # before capitalizing, so the patterns match
+    frame = frame.apply(lambda column: column.map(latex_text))  # numbers pass through unchanged
+    frame = frame.rename(columns=lambda c: c[:1].upper() + c[1:] if isinstance(c, str) else c)
+    return frame, not named
+
+
+def rule_summary(comparison_table, pre_oos_table):
+    """
+    Shorten the rule comparison to the columns the report shows, with the pre-1989 check next to each rule.
+
+    Args:
+        comparison_table (pd.DataFrame): One row per candidate rule, as ``main`` builds it from ``summarize_rule``.
+        pre_oos_table (pd.DataFrame): One row per rule, as ``main`` builds it from ``summarize_rule_before_oos``.
+
+    Returns:
+        pd.DataFrame: One row per candidate rule, in the order of ``comparison_table``.
+    """
+    rules = comparison_table
+    oos_months = rules.filter(like="OOS months flagged").iloc[:, 0]  # the paper sample's out-of-sample period
+    oos_runs = rules.filter(like="OOS runs").iloc[:, 0]
+    pre_caught, pre_share = pre_oos_table.iloc[:, 0], pre_oos_table.iloc[:, 1]
+    n_pre = pre_oos_table.columns[0].split("of ")[-1].rstrip(")")  # "pre-1989 episodes flagged (of 3)" -> "3"
+    summary = pd.DataFrame(
+        {"stress months (%)": 100 * rules["share of months flagged"].astype(float),
+         "recession overlap (%)": 100 * rules["share of flags in recessions"].astype(float),
+         "VIX": rules["VIX in flagged months"].astype(float),
+         "OOS stress months": [f"{int(m)} ({int(r)})" for m, r in zip(oos_months, oos_runs)],
+         "historical episodes": [f"{int(n) - int(missed)} of {int(n)}"
+                                 for n, missed in zip(rules["episodes with data"], rules["episodes missed"])],
+         "pre-1989 episodes": ["n/a" if pd.isna(pre_share[rule]) else f"{int(pre_caught[rule])} of {n_pre}"
+                               for rule in rules.index]},
+        index=rules.index)
+    return summary
+
+
+def save_table(table, name, float_format="%.2f", column_format=None):
     """
     Save a table as CSV and LaTeX in ``OUTPUT_DIR``, with its note (if any) under the LaTeX table.
+
+    The LaTeX is a ``threeparttable``, so the note wraps at the table's width and
+    the report can scale table and note together. Labels are escaped for LaTeX.
 
     Args:
         table (pd.DataFrame or pd.Series): Table to save.
         name (str): File name without extension; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
+        column_format (str or None): LaTeX column spec, e.g. to wrap a long text column.
 
     Returns:
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
-    latex = table.to_latex(float_format=float_format, na_rep="")
+    frame, keep_index = latex_frame(table)
+    latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True,
+                           column_format=column_format)
     if name in TABLE_NOTES:
-        latex += f"\\par\\smallskip\n{{\\footnotesize \\textit{{Note:}} {TABLE_NOTES[name]}}}\n"
+        note = TABLE_NOTES[name]
+        notes = f"\\begin{{tablenotes}}\\footnotesize\n\\item \\textit{{Note:}} {note}\n\\end{{tablenotes}}\n"
+        latex = f"\\begin{{threeparttable}}\n{latex}{notes}\\end{{threeparttable}}\n"
     (OUTPUT_DIR / f"{name}.tex").write_text(latex)
 
 
@@ -742,11 +846,11 @@ def main():
 
     # 1. Does the flag turn on during the listed episodes?
     episode_table = summarize_episodes(dataset["credit_stress_flag"], dataset["nber_recession"])
-    save_table(episode_table, "crisis_episodes")
+    save_table(episode_table, "crisis_episodes", float_format="%.0f")
 
     # 2. Does it line up with VIX, and does it catch stress outside recessions?
     validation = validate_flag(dataset, episode_table)
-    save_table(validation, "crisis_validation")
+    save_table(validation, "crisis_validation", column_format="p{0.5\\textwidth}p{0.4\\textwidth}")
 
     # 3. How does it compare with the other rules we considered?
     rules = candidate_rules(crisis_series)
@@ -770,6 +874,9 @@ def main():
     pre_oos_table = pre_oos_table.sort_values([episodes_flagged_col, outside_col], ascending=[False, True])
     pre_oos_table.index.name = "rule"
     save_table(pre_oos_table, "crisis_pre1989_choice")
+
+    # 6. The report's summary of the candidate rules: steps 3 and 5 side by side
+    save_table(rule_summary(comparison_table, pre_oos_table), "crisis_rule_summary", float_format="%.1f")
 
     plot_crisis_measure(dataset, OUTPUT_DIR / "crisis_measure.png")
 

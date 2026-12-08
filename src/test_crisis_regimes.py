@@ -150,7 +150,8 @@ def test_figure_draws_on_made_up_results(tmp_path):
     tables = {split: r2_by_regime(sample, label_origins(origins, make_flag(origins, positions)))
               for split, positions in {"Split A": [3, 4, 20], "Split B": [10, 11]}.items()}
     path = tmp_path / "regimes.png"
-    plot_regime_r2(pd.concat(tables, names=["split"]), path)
+    table = pd.concat(tables, names=["split"])
+    plot_regime_r2({"Sample one": table, "Sample two": table}, path)
     assert path.stat().st_size > 0
 
 
