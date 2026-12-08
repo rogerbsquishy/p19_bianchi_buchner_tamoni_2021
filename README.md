@@ -10,9 +10,12 @@ Bianchi, Büchner, and Tamoni (2021, *Review of Financial Studies*), "Bond Risk
 Premiums with Machine Learning". The authors' code is in
 `ProvidedReplicationCode/`. The replication code is in `src/`.
 
+To run everything: install [uv](https://docs.astral.sh/uv/) and run
+`uv run doit` from the project root (see [Quick Start](#quick-start)).
+
 ## Replication pipeline
 
-`doit` runs everything below, in dependency order, from a clean clone:
+`uv run doit` runs everything below, in dependency order, from a clean clone:
 
 | Step | Script | Output |
 |------|--------|--------|
@@ -34,8 +37,8 @@ Premiums with Machine Learning". The authors' code is in
 | LaTeX report | `reports/bbt_report.tex` | `reports/bbt_report.pdf` |
 | ChartBook site | `chartbook.toml`, `docs_src/` | `docs/` (published to GitHub Pages by CI) |
 
-Run a single step by name, e.g. `doit forecast_oos:ElasticNet_macro_fwd`, or
-list them with `doit list`. Files with a `_lookahead` suffix come from the
+Run a single step by name, e.g. `uv run doit forecast_oos:ElasticNet_macro_fwd`,
+or list them with `uv run doit list`. Files with a `_lookahead` suffix come from the
 original paper's timing (see below).
 
 ### Cached forecasts: `doit` does not retrain the networks
@@ -239,7 +242,8 @@ built `_data/` folder.
     were made with other sample settings than `settings.py`, so the row tests
     cannot all skip and pass vacuously. Refresh the cache with
     `python src/forecast_cache.py save` after retraining.
-- `src/test_settings.py`: analysis settings cannot come from `.env`.
+- `src/test_settings.py`: analysis settings cannot come from `.env`, and
+  `requirements.txt` lists the same packages as `pyproject.toml`.
 
 ## Extension
 
@@ -504,42 +508,67 @@ FRED-MD vintage (#22).
 
 ## Quick Start
 
-You need a LaTeX distribution with `latexmk` on your path (TeX Live or
-MacTeX; [Windows](https://tug.org/texlive/windows.html#install),
-[macOS](https://tug.org/mactex/mactex-download.html)).
+The project runs with [uv](https://docs.astral.sh/uv/), which installs
+Python 3.12 and the exact package versions in `uv.lock`, the same on macOS,
+Linux, and Windows.
 
-Create the environment with conda (or mamba):
+1. Install uv once:
 
-```bash
-conda env create -f environment.yml
-conda activate p19_bianchi_buchner_tamoni_2021
-```
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
 
-or with pip in a virtual environment:
+   On Windows (PowerShell):
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+2. From the project root, run the whole pipeline:
+
+   ```bash
+   uv run doit
+   ```
+
+The first run creates `.venv/` (a few minutes, mostly PyTorch), downloads the
+data, and builds every table, figure, the notebook, the report, and the site.
+The neural networks are restored from the committed forecast cache, not
+retrained. A second `uv run doit` does nothing unless an input changed, and
+`uv run doit clean` removes the generated files.
+
+- **Internet access** is needed for the downloads: Liu–Wu yields (Google
+  Drive), GSW yields (Federal Reserve), and FRED series.
+- **LaTeX** is the one tool uv cannot install. The PDF report needs a TeX
+  distribution with `latexmk` on your path (TeX Live or MacTeX;
+  [Windows](https://tug.org/texlive/windows.html#install),
+  [macOS](https://tug.org/mactex/mactex-download.html)). Without one,
+  `uv run doit` builds everything else and prints a warning instead of the
+  PDF; after installing LaTeX, run `uv run doit compile_latex_docs`.
+- **`.env`** is optional: copy `.env.example` to `.env` to change the data
+  folders or other machine settings. Nothing in it is required.
+
+Without uv, `requirements.txt` lists the same packages for pip (Python 3.12 or
+newer), with lower bounds instead of the locked versions:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-Optionally copy `.env.example` to `.env` (nothing in it is required). Then run
-the whole pipeline from the project root:
-
-```bash
 doit
 ```
-
-A second `doit` does nothing unless an input changed. `doit clean` removes
-generated files.
 
 ### Other commands
 
 ```bash
-pytest --doctest-modules src     # unit, replication, and doc tests
-chartbook docs build -f          # rebuild the site into docs/
-ruff check . && ruff format .    # lint and format
+uv run doit list                 # every pipeline step
+uv run pytest                    # unit, replication, and doc tests
+uv run chartbook docs build -f   # rebuild the site into docs/
+uv run ruff check . && uv run ruff format .   # lint and format
 ```
+
+After changing the dependencies in `pyproject.toml`, run `uv lock`, commit
+`uv.lock`, and make the same change in `requirements.txt` (a test checks that
+the two list the same packages).
 
 ### Directory structure
 
