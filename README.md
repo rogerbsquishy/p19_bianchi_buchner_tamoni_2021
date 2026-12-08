@@ -27,11 +27,11 @@ To run everything: install [uv](https://docs.astral.sh/uv/) and run
 | Data panel (summary tables, coverage figure) | `src/data_summary.py` | `_output/data_summary_*.csv/.tex`, `_output/data_coverage.png` |
 | Recursive out-of-sample forecasts | `src/forecast_oos.py` (models in `src/bbt_models.py`, `src/bbt_nn.py`) | `_data/oos_forecasts*/<model>.parquet` |
 | Tables 1/R1 and 2/R2 (R²OOS), Figure R1 | `src/evaluate_oos.py` | `_output/table{1,2}_r2oos*.csv/.tex`, `_output/r2oos_vs_paper*.csv`, `_output/figure_r1_sse*.png` |
-| Table 5/R3 Panel A (CER) and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
+| Table 5/R3 Panel A (CER), multivariate allocation diagnostics, and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table5_all_diagnostics*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
 | Figure 5 (variable importance) | `src/variable_importance.py` | `_output/figure5_variable_importance*.png/.csv` |
 | Reconciliation (original vs. corrigendum) | `src/reconciliation.py` | `_output/reconciliation_*.csv/.tex/.png` |
 | Interactive charts for the site | `src/charts.py` | `_output/*.html`, `_data/*_comparison.parquet` |
-| Unit, replication, and doc tests | `pytest` | `_output/pytest_results.xml` |
+| Unit, replication, and doc tests | `pytest` (run by `uv run doit`, or alone with `uv run pytest`) | `_output/pytest_results.xml` |
 | Tour notebook | `src/01_data_and_results_tour.ipynb.py` | `_output/01_data_and_results_tour.{ipynb,html}` |
 | Numbers quoted in the report | `src/report_numbers.py` | `_output/report_numbers.tex` |
 | LaTeX report | `reports/bbt_report.tex` | `reports/bbt_report.pdf` |
@@ -59,7 +59,7 @@ table and figure in a few minutes.
 - `realized_excess_returns.parquet` stores the realized returns the paper
   forecasts are tested on, so the replication tests need no download;
   `realized_excess_returns_ext.parquet` is the same for the extended sample.
-  `python src/forecast_cache.py save [--BBT_SAMPLE=extended]` refreshes them.
+  `uv run python src/forecast_cache.py save [--BBT_SAMPLE=extended]` refreshes them.
 - The cache is only used if its sample settings (`BBT_SAMPLE_START`,
   `BBT_SAMPLE_END`, `BBT_OOS_START`, `BBT_YIELD_SOURCE`, `BBT_HYPER_FREQ`)
   match the current ones. Changing any of them re-estimates the models
@@ -77,7 +77,7 @@ table and figure in a few minutes.
   BBT_RETRAIN=True doit --always-execute forecast_oos
   ```
 
-  For one model: `python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
+  For one model: `uv run python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
   The networks use `nMC=20`, `nAvg=5` (set in `src/settings.py`): 20
   networks are trained per model and the 5 with the lowest validation loss
   are averaged. The paper uses 100 and 10; see "Data and compute choices"
@@ -86,11 +86,11 @@ table and figure in a few minutes.
   `data_manual/forecasts/`:
 
   ```bash
-  python src/forecast_cache.py save
+  uv run python src/forecast_cache.py save
   ```
 
   ```bash
-  python src/forecast_cache.py save --BBT_NO_LOOKAHEAD=False
+  uv run python src/forecast_cache.py save --BBT_NO_LOOKAHEAD=False
   ```
 
 The cache keeps the averaged forecasts, each network's per-origin ensemble
@@ -152,7 +152,7 @@ each forecast is scored against the return realized 12 months later, so 2024-12
 is the last origin whose return is observed; the extended returns therefore
 cover holding periods through 2025-12. Select the extension with
 `--BBT_SAMPLE=extended`, e.g.
-`python src/build_bbt_dataset.py --BBT_SAMPLE=extended`.
+`uv run python src/build_bbt_dataset.py --BBT_SAMPLE=extended`.
 
 - **Separate files.** `BBT_SAMPLE_END` and the file-name suffix follow
   `BBT_SAMPLE`. Every file of the extension carries an `_ext` suffix
@@ -170,8 +170,8 @@ cover holding periods through 2025-12. Select the extension with
   mid-sample switch to GSW. `validate_data.py --BBT_SAMPLE=extended` adds two
   stop checks for this: no Liu–Wu month is missing through 2025-12, and the
   dataset was built from Liu–Wu rather than GSW.
-- **Pipeline tasks.** `doit build_bbt_dataset_ext`, `doit validate_data_ext`,
-  and `doit forecast_oos_ext`. The forecast tasks exist only while
+- **Pipeline tasks.** `uv run doit build_bbt_dataset_ext`,
+  `uv run doit validate_data_ext`, and `uv run doit forecast_oos_ext`. The forecast tasks exist only while
   `data_manual/forecasts/oos_forecasts_ext/manifest.json` exists, so a plain
   `doit` can never start a multi-day retrain. The extension's forecasts were
   trained on the cluster (see `slurm/README.md`).
@@ -187,7 +187,7 @@ cover holding periods through 2025-12. Select the extension with
   `ANALYSIS_SETTINGS` in `src/settings.py`. They change what is computed, so
   they are **never read from `.env`**: the pipeline stops with an error if one
   is set there. Pass one on the command line for a one-off run
-  (`python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False`); change it for the
+  (`uv run python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False`); change it for the
   project by editing `settings.py` and committing.
 - **`.env`** holds only machine facts and switches that do not change the
   results: `DATA_DIR`, `OUTPUT_DIR`, `WRDS_USERNAME`, `BBT_RETRAIN`,
@@ -216,7 +216,7 @@ Results are in `_output/validation_checks.csv/.tex` and
 
 ## Tests
 
-`pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
+`uv run pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
 and as the `run_pytest` doit task. `pytest.ini` adds `--doctest-modules`, so
 both run the same tests, doctests included. No test needs network access or a
 built `_data/` folder.
@@ -241,9 +241,19 @@ built `_data/` folder.
   - `test_committed_cache_matches_settings` fails if the committed forecasts
     were made with other sample settings than `settings.py`, so the row tests
     cannot all skip and pass vacuously. Refresh the cache with
-    `python src/forecast_cache.py save` after retraining.
+    `uv run python src/forecast_cache.py save` after retraining.
 - `src/test_settings.py`: analysis settings cannot come from `.env`, and
   `requirements.txt` lists the same packages as `pyproject.toml`.
+- `src/test_timing_rule.py`: the corrigendum timing rule holds everywhere it
+  is used. For every model family, including the stress-adjusted regressions
+  of the extension, returns not yet realized at an origin never change its
+  forecast. The portfolio covariance uses only realized errors, and every
+  committed forecast set (paper sample, original timing, and extension) is on
+  `forecast_schedule()`'s origins with the timing its manifest records.
+- `src/test_extension.py`, `src/test_crisis_measure.py`,
+  `src/test_crisis_regimes.py`, `src/test_stress_regression.py`, and
+  `src/test_variable_importance.py`: the extended sample, the credit-stress
+  extension, and Figure 5.
 
 ## Extension
 
@@ -486,7 +496,7 @@ papers' text and tables.
 |---|---|---|
 | "Fwd rates direct": the CP factor or the raw forward rates? | The raw forward rates. | In `ModelComparison_Rolling.py` the exogenous input of both networks is `Xexog`, "Forward Rates, TxN, N is number of forward rates", fed unchanged into the merge layer. The penalized regressions keep both versions as separate Table 2 rows ("using CP factor", "using fwd rates directly"). |
 | Group-ensemble architectures: original (3, 2, 1) vs. R2 | Group branches as in each table's row label: (1), (2, 1), and (3, 2, 1). The forward-rate subnetwork follows the timing setting: original 1/2/3 layers of 3 nodes, corrigendum 2 layers of 3 nodes. | The authors' code has only the 1-layer ensemble (`archi = [1]`), so the deeper architectures cannot be checked against it. R2 has no 3-layer ensemble row, so `Ensem3L_net` is compared with the original Table 2 only. |
-| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11, as recorded in #7), outside the default model list. Still to check against the original paper: whether the row uses lags 0–11, which would include the current forward rates. If so, change `lags=range(1, 12)` to `range(0, 12)` in `NN_EXTRA_SPECS`. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
+| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11, as recorded in #7), outside the default model list. Still to check against the original paper: whether the row uses lags 0–11, which would include the current forward rates. If so, change `lags=range(1, 12)` to `range(0, 12)` in `NN_EXTRA_SPECS`. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `uv run python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
 | Timing rule | Train only on targets realized by the forecast origin. | Corrigendum; see "Timing" above and `forecast_schedule()` in `src/forecast_oos.py`. |
 
 ### Reference: cost of a retrain at the paper's ensemble size
@@ -521,7 +531,7 @@ need editing first: `slurm/forecast_one_model.sh` hard-codes
 `--BBT_SAMPLE=extended --BBT_NN_NMC=20 --BBT_NN_NAVG=5`. Change those flags
 (and drop `--BBT_SAMPLE=extended` for the paper sample, adding
 `--BBT_NO_LOOKAHEAD=False` for the original timing). Then refresh the cache
-(`python src/forecast_cache.py save`, for each timing) and remove the
+(`uv run python src/forecast_cache.py save`, for each timing) and remove the
 `_NN_SMALL` misses in `src/test_replication_vs_paper.py` that pass.
 
 Settled by the team: `ProvidedReplicationCode/` may stay in the public
