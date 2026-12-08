@@ -113,6 +113,32 @@ display(Image(OUTPUT_DIR / "reconciliation_scatter.png", width=900))
 display(Image(OUTPUT_DIR / "figure_r1_sse.png", width=900))
 
 # %% [markdown]
+# ### Why the networks fall short under the corrigendum timing
+#
+# The networks are the rows that miss Tables R1/R2. The table below is our
+# $R^2_{OOS}$ minus the corrigendum's, by maturity, for the single yields-only
+# networks (Table 1; the combinations average the same networks). Every
+# network is short at 2 years and the gap shrinks to about zero at 10 years.
+# Seed noise at our ensemble size would move rows in both directions, and
+# these networks use no macro data, so neither noise nor the rebuilt macro
+# panel explains it. Under the original timing the same networks match the
+# original paper, so the gap appears when the not-yet-realized returns leave
+# the training window. The leading candidate is the units of the targets
+# with the fixed L1/L2 penalty grid (`BBT_NN_TARGET_SCALE`); see the report
+# and known gap 1 in the README.
+
+# %%
+gaps = pd.read_csv(OUTPUT_DIR / "r2oos_vs_paper.csv")
+single_nets = (
+    (gaps["table"] == "Table 1")
+    & gaps["model"].str.startswith("NN")
+    & ~gaps["model"].str.startswith("NNavg")
+)
+nn_gaps = gaps[single_nets].pivot_table(index="label", columns="column", values="gap")
+nn_gaps = nn_gaps[["xr2", "xr3", "xr4", "xr5", "xr7", "xr10", "EW"]]
+display(nn_gaps.round(1))
+
+# %% [markdown]
 # ## 4. Economic value
 #
 # Certainty-equivalent return gains (annualized %) for a mean-variance
@@ -121,6 +147,25 @@ display(Image(OUTPUT_DIR / "figure_r1_sse.png", width=900))
 # %%
 cer = pd.read_csv(OUTPUT_DIR / "table5_cer_lookahead.csv", index_col=0)
 display(cer[[c for c in cer.columns if not c.endswith("_p")]].round(2))
+
+# %% [markdown]
+# ### Why the multivariate ("All") column differs from the paper
+#
+# The 10-year CERs are close to the paper, but the multivariate ones are well
+# below it. The diagnostics below (corrigendum timing) show why that column
+# is fragile. Forecast errors at adjacent maturities are almost perfectly
+# correlated, so the six-maturity covariance estimate is nearly singular
+# (median condition numbers in the tens of thousands). The optimal weights
+# then turn small differences between neighbouring forecasts into large
+# long-short positions, and almost every weight ends at -1 or 2, for the
+# historical-mean (EH) investor as well. The CER then depends on details the
+# paper does not fully specify: removing the bounds or the covariances between
+# maturities moves it by several percentage points and reorders the models.
+# We treat the 10-year column as the replicated result.
+
+# %%
+diag = pd.read_csv(OUTPUT_DIR / "table5_all_diagnostics.csv", index_col=0)
+display(diag.drop(columns="model").round(2))
 
 # %%
 display(pd.read_csv(OUTPUT_DIR / "table6_sharpe.csv", index_col=0).round(2))

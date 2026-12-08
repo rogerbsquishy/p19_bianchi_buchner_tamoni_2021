@@ -352,6 +352,41 @@ def test_portfolio_weights_and_cer():
     assert dm_hln_pvalue(-np.ones(50) + 0.01 * rng.normal(size=50)) > 0.95
 
 
+def test_allocation_diagnostics():
+    from portfolio import VARIANTS, Allocation, allocation_diagnostics
+
+    rng = np.random.default_rng(0)
+    T = 300
+    idx = pd.date_range("1980-01-31", periods=T, freq="ME")
+    mats = ["xr2", "xr3", "xr4", "xr5", "xr7", "xr10"]
+    # Almost identical returns across maturities: a nearly singular covariance
+    common = rng.normal(size=(T, 1)) * np.ones((1, 6))
+    realized = pd.DataFrame(common + 0.05 * rng.normal(size=(T, 6)), idx, mats)
+    oos = slice(150, None)
+    bench = realized * np.nan
+    bench.iloc[oos] = 0.5
+    # Forecast noise mostly common across maturities, as in the real forecasts
+    noisy = realized * np.nan
+    n = T - 150
+    noisy.iloc[oos] = 0.5 + rng.normal(size=(n, 1)) + 0.05 * rng.normal(size=(n, 6))
+    forecasts = {"HistoricalMean": bench, "noisy": noisy}
+    alloc = Allocation(forecasts, realized)
+
+    spec = {"Model": (("noisy", None), [0, 0, 0, 0, 1.0, 2.0])}
+    diag = allocation_diagnostics(alloc, spec)
+    assert list(diag.index) == ["Model, fwd rates", "EH benchmark (historical mean)"]
+    row = diag.loc["Model, fwd rates"]
+    # Errors almost equal across maturities: near-singular covariance, weights at the bounds
+    assert row["weights at bounds, All (%)"] > 50
+    assert row["median condition number, All"] > 100
+    assert row["adjacent error corr."] > 0.9
+    assert row["CER All, paper"] == 1.0
+    # The paper-rule variant is the Table 5 CER
+    assert row["CER All, paper rule"] == pytest.approx(alloc.cer("noisy", "All")[0])
+    assert set(VARIANTS) <= set(diag.columns)
+    assert diag.loc["EH benchmark (historical mean)", list(VARIANTS)].isna().all()
+
+
 def test_forecast_cache_round_trip(tmp_path):
     from forecast_cache import restore, save
 

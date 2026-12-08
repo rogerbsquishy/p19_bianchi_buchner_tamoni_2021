@@ -410,6 +410,9 @@ the corrigendum describes.
      shortfall appears only when the 11 most recent, not-yet-realized returns
      leave the training window. Our guess is that those returns are what kept
      the short-maturity forecasts from overfitting. We have not tested this.
+
+   The explanation is also in the report ("Reconciliation with the
+   Corrigendum") and in section 3 of the tour notebook.
 2. **Ridge with macro data** (Table 2): no penalty grid matches both papers;
    see `RidgeModel` in `src/bbt_models.py`.
 3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
@@ -422,7 +425,26 @@ the corrigendum describes.
 4. **PLS with 8 components** under the look-ahead timing (gap 39 pp).
 5. **Table 5:** the univariate CERs are close (e.g. group-ensemble network,
    10-year bond, original timing: 4.16% vs. 4.19%), but the multivariate
-   ("All") CERs are well below the paper under both timings.
+   ("All") CERs are well below the paper under both timings. We explain this
+   rather than close it (`table5_all_diagnostics.csv`, from
+   `allocation_diagnostics()` in `src/portfolio.py`):
+   - Forecast errors at adjacent maturities have a correlation of about 0.98,
+     so the six-maturity covariance estimate is nearly singular (median
+     condition number 20,000-70,000).
+   - The optimal weights turn small differences between neighbouring
+     forecasts into large long-short positions, and 95-98% of them hit the
+     [-1, 2] bounds, for the historical-mean investor as well as the models.
+   - The CER then depends on details the paper does not fully specify (how
+     the covariance window starts, how the exponential weights are scaled).
+     Removing the bounds or the covariances between maturities moves our
+     multivariate CERs by up to 9 pp (20 pp under the original timing) and
+     reorders the models. We treat the 10-year column as the replicated
+     result.
+   - We did not compute Table 5 Panel B (power utility). Its solution is in
+     the paper's Internet Appendix D.1, which we do not have.
+
+   The explanation is in the report ("Economic Value") and in section 4 of
+   the tour notebook.
 6. **Figure 5:** housing, labor, and interest rates dominate; the paper finds
    prices and money/credit important at all maturities. Checked with fixed
    rules (`figure5_paper_comparison.csv`), our group ranking agrees with none
