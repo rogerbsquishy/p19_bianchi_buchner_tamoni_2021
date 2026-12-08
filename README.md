@@ -218,8 +218,16 @@ Results are in `_output/validation_checks.csv/.tex` and
 
 `uv run pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
 and as the `run_pytest` doit task. `pytest.ini` adds `--doctest-modules`, so
-both run the same tests, doctests included. No test needs network access or a
-built `_data/` folder.
+both run the same tests, doctests included. No test needs network access.
+
+Eight tests check the credit-stress extension against the real data, so they
+need the `_data/` folder that `doit` builds. On a fresh clone, or in CI, plain
+`uv run pytest` skips them (168 passed, 8 skipped, 51 xfailed); inside
+`uv run doit` the data exist and all of them run. They are five tests in
+`src/test_crisis_measure.py` (the flag built from the downloaded FRED series),
+two in `src/test_crisis_regimes.py` (Test 1's samples line up with the flag),
+and one in `src/test_stress_regression.py` (Test 2's stress forecasts share
+their null model's origins).
 
 - `src/test_bbt_replication.py`: unit tests of the dataset, models, timing,
   evaluation, portfolios, and the forecast cache on synthetic data.
