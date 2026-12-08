@@ -5,7 +5,8 @@ uses the macros defined here, e.g. ``\\MedianGapLinCorr``, so the text always
 matches the tables and figures the pipeline produced.
 
 Reads the outputs of ``data_summary.py``, ``validate_data.py``,
-``evaluate_oos.py``, ``portfolio.py``, ``reconciliation.py``, and the
+``evaluate_oos.py``, ``portfolio.py`` (including the multivariate
+allocation diagnostics), ``reconciliation.py``, and the
 credit-stress extension (``calc_crisis_measure.py``,
 ``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples) and
 writes ``OUTPUT_DIR/report_numbers.tex``.
@@ -63,6 +64,10 @@ def numbers(output_dir=OUTPUT_DIR):
     out["EnsemCERTenOursCorr"] = f"{cer_c.loc['Neural net', '10y_macro']:.2f}"
 
     for suffix, name in (("", "Corr"), ("_lookahead", "Orig")):
+        out.update(allocation_numbers(output_dir, suffix, name))
+    out.update(network_gap_numbers(output_dir))
+
+    for suffix, name in (("", "Corr"), ("_lookahead", "Orig")):
         sharpe = pd.read_csv(output_dir / f"table6_sharpe{suffix}.csv", index_col=0)
         higher = (sharpe["fwd_rec"] > sharpe["fwd_exp"]).sum() + (
             sharpe["macro_rec"] > sharpe["macro_exp"]
@@ -115,6 +120,64 @@ def numbers(output_dir=OUTPUT_DIR):
     out["OOSStart"] = ym(config("BBT_OOS_START"))
     out.update(crisis_numbers(output_dir))
     return out
+
+
+def allocation_numbers(output_dir, suffix, name):
+    """Macros for the multivariate ("All") allocation diagnostics of one timing.
+
+    ``suffix`` is ``""`` or ``"_lookahead"`` and ``name`` the macro ending
+    (``Corr`` or ``Orig``).
+    """
+    diag = pd.read_csv(output_dir / f"table5_all_diagnostics{suffix}.csv", index_col=0)
+    models = diag.dropna(subset=["CER All, paper"])
+    bounds = diag["weights at bounds, All (%)"]
+    cond = diag["median condition number, All"]
+    base = models["CER All, paper rule"]
+    moves = pd.concat(
+        [(models[k] - base).abs() for k in ("CER All, no bounds", "CER All, diagonal covariance")]
+    )
+    out = {
+        f"AllBoundsLow{name}": f"{bounds.min():.0f}",
+        f"AllBoundsHigh{name}": f"{bounds.max():.0f}",
+        f"AllCondLow{name}": f"{round(cond.min(), -3):,.0f}",
+        f"AllCondHigh{name}": f"{round(cond.max(), -3):,.0f}",
+        f"AllErrCorr{name}": f"{diag['adjacent error corr.'].min():.2f}",
+        f"AllCEROursLow{name}": f"{base.min():.2f}",
+        f"AllCEROursHigh{name}": f"{base.max():.2f}",
+        f"AllVariantMove{name}": f"{moves.max():.0f}",
+        f"TenBoundsNNMacro{name}": (
+            f"{diag.loc['Neural net, fwd + macro', 'weights at bounds, 10y (%)']:.0f}"
+        ),
+    }
+    if name == "Corr":
+        out["AllCERPaperLow"] = f"{models['CER All, paper'].min():.2f}"
+        out["AllCERPaperHigh"] = f"{models['CER All, paper'].max():.2f}"
+    return out
+
+
+def network_gap_numbers(output_dir):
+    """Macros for the networks' shortfall against Tables R1/R2 (corrigendum timing).
+
+    Single networks only: the EW and validation-loss combinations average the
+    same networks, so they are left out.
+    """
+    gaps = pd.read_csv(output_dir / "r2oos_vs_paper.csv")
+    single = gaps["model"].map(is_network) & ~gaps["model"].str.startswith("NNavg")
+    fwd = gaps[single & (gaps["table"] == "Table 1")]
+    two = fwd[fwd["column"] == "xr2"]["gap"]
+    ten = fwd[fwd["column"] == "xr10"]["gap"]
+    rec = pd.read_csv(output_dir / "reconciliation_r2oos.csv")
+    rec_single = rec["model"].map(is_network) & ~rec["model"].str.startswith("NNavg")
+    mag = rec[rec_single].groupby("table")["corr_mean_abs_gap"].mean()
+    return {
+        "NNFwdNModels": f"{fwd['model'].nunique()}",
+        "NNFwdNShortTwo": f"{(two < 0).sum()}",
+        "NNFwdShortTwoLow": f"{-two.max():.0f}",
+        "NNFwdShortTwoHigh": f"{-two.min():.0f}",
+        "NNFwdGapTenMean": signed(ten.mean(), 1),
+        "NNFwdMAG": f"{mag['Table 1']:.0f}",
+        "NNMacroMAG": f"{mag['Table 2']:.0f}",
+    }
 
 
 def signed(x, digits=2):
