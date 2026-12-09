@@ -397,7 +397,174 @@ through 2024:12, the last origin whose 12-month return is observed, and is
 selected with \texttt{--BBT\_SAMPLE=extended}; its files carry an
 \texttt{\_ext} suffix, so the replication above is unchanged. The replication
 tables in this report stay on the original sample. The extension below runs
-both of its tests on both samples.
+both of its tests on both samples. 
+
+There are two reasons that our analysis ends in 2024:12, almost 2 years ago. First,
+the forward rates are compared to realized one-year excess returns measured a year 
+later. So, if this were the only restrition, the 
+latest we could do with this restriction is 2025:11, one year before the publishing 
+of this report. The second limitation is that the Liu-Wu data that is used as a 
+yield curve for our analysis has not been updated. Right now, 
+the latest data we have is 2025:12, so a year before then at 2024:12. 
+
+To train our models on the extended data, we prepared a SLURM script and 
+submitted the job to the RCC Midway cluster. What would have taken over a 
+day to run on our computer was completed in 30 minutes as a batch job.
+
+\textbf{Macro data vintage.} The extended sample does not use a separate
+vintage of the macro panel. Both the replication and the extension use the one
+panel we rebuilt from FRED on 2026-12-08, which holds today's revised values
+for the whole sample, including 1971--2017. The paper uses the 2019 FRED-MD
+vintage, which ends in early 2019 and could not cover the extension, and we
+could not measure how much the revisions matter. The extended panel has 109
+series against 110 in the replication, because one series that FRED
+discontinued in 2021 (\texttt{MZMSL}) is dropped.
+
+\subsection{Extended-sample results}
+\label{sec:ext-results}
+
+We re-estimated every model on the extended sample under the corrigendum
+timing only, so these tables are compared with the corrigendum tables, not
+with the original paper. The published tables end in 2017:12, so, unlike the
+replication tables above, the extended tables carry no published values. We
+compare five windows of forecast origins, all taken from the saved forecasts.
+\begin{itemize}
+\item[A] \textbf{Replication.} 1989:01--\SampleEnd{}, \NOrigins{} origins: the
+forecasts behind the tables above.
+\item[B] \textbf{Extended.} 1989:01--\ExtLastOrigin{}, \ExtNOriginsB{} origins.
+\item[C] \textbf{Extended, cut to the replication's months.} The extended
+forecasts from window A's origins. The extension drops one macro series and
+re-estimates the networks with new seeds, so macro models and networks differ
+from A on these months. Models that use only forward rates and no seeds
+forecast identically in A and C, which a unit test checks. C is therefore the
+like-for-like comparison with A.
+\item[D] \textbf{Post-publication.} \ExtPostStart{}--\ExtLastOrigin{},
+\ExtNOriginsD{} origins, none of them in the replication.
+\item[E] \textbf{Extended without 2020.} Window B without the 2020 origins,
+\ExtNOriginsE{} origins. The models are still trained on the 2020 data; only
+those origins are left out of the scoring. We chose this window after
+seeing the results for B, so it is a diagnostic, not a pre-specified test.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\caption{Equal-weighted $R^2_{OOS}$ (\%) of every row of Tables~R1 and R2 in
+each window: the number of models that beat the historical mean, the number
+that do so with a Clark--West one-sided $p$-value below 0.10, the Spearman
+correlation of the ranking with window A, and the best model. Windows A--E are
+defined in the text.}
+\label{tab:ext-summary}
+\resizebox{\textwidth}{!}{\input{\outdir/sample_comparison_summary.tex}}
+\end{table}
+
+\paragraph{Forward rates only (Table R1).} The ranking of the models hardly
+moves: its Spearman correlation with window A is \ExtOneRhoB{} for the full
+extended sample. The longer sample does not rescue the networks, though. Of
+the \ExtOneModels{} rows, \ExtOnePositiveA{} beat the historical mean in A and
+\ExtOnePositiveB{} in B, and \ExtOneSignifB{} do so significantly in B. The
+equal-weighted network combination has an $R^2_{OOS}$ of $\ExtNNFwdEWA$\% in A,
+$\ExtNNFwdEWB$\% in B, and $\ExtNNFwdEWD$\% in the post-publication months, where
+the best model is \ExtOneBestD{} ($\ExtOneBestEWD$\%) and the networks fall behind
+the tree ensembles.
+
+\paragraph{Forward rates and macro variables (Table R2).} Here the extension
+changes the result, and the reason is the year 2020. In window A,
+\ExtTwoPositiveA{} of the \ExtTwoModels{} rows beat the historical mean,
+\ExtTwoSignifA{} of them significantly. Over the full extended sample only
+\ExtTwoPositiveB{} do, and the network combination falls from
+$\ExtNNMacroEWA$\% to $\ExtNNMacroEWB$\%, and to $\ExtNNMacroEWD$\% after 2017. After
+the 2020 macro shock the macro models extrapolate: \ExtNPeakOverHundred{}
+models forecast a 10-year excess return above 100\% at least once in 2020, and
+the Ludvigson--Ng factor model (\texttt{\ExtPeakModel{}}) forecasts
+\ExtPeakValue\% in a single month. A few such origins decide those rows. Without
+the 2020 origins (window E), \ExtTwoPositiveE{} rows beat the historical mean,
+\ExtTwoSignifE{} of them significantly, the network combination has an
+$R^2_{OOS}$ of $\ExtNNMacroEWE$\% against $\ExtNNMacroEWA$\% in A, and the rank
+correlation with A rises from \ExtTwoRhoB{} to \ExtTwoRhoE{}. \ExtTwoNOnlyPositiveInE{}
+rows are positive only without 2020. Window C, which keeps A's months, shows
+that the new panel and seeds do not cause the fall: its network combination
+has an $R^2_{OOS}$ of $\ExtNNMacroEWC$\%.
+
+Leaving out 2020 is a check, not a result. The 2020 forecasts are real
+out-of-sample forecasts that an investor would have made, and in them the
+macro networks fail. The corrected result for the macro networks therefore
+holds in the replication's months and outside 2020, but not through the 2020
+macro shock.
+
+\begin{table}[H]
+\centering\small
+\caption{Extended sample, 1989:01--\ExtLastOrigin{}: out-of-sample $R^2$ (\%)
+from forward rates only, corrigendum timing (compare Table~R1 above; there are
+no published values for this sample). Stars follow the Clark--West
+one-sided $p$-value.}
+\label{tab:ext-r1}
+\resizebox{\textwidth}{!}{\input{\outdir/table1_r2oos_ext.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Extended sample, 1989:01--\ExtLastOrigin{}: out-of-sample $R^2$ (\%)
+from forward rates and macro variables, corrigendum timing (compare
+Table~\ref{tab:r2-macro}). The very negative rows are the macro models that
+extrapolate in 2020.}
+\label{tab:ext-r2}
+\resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_ext.tex}}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/figure_r1_sse_ext.png}
+\caption{Extended sample: cumulative difference in squared errors between the
+historical mean and the networks, 10-year bond, corrigendum timing (compare
+Figure~\ref{fig:sse}).}
+\label{fig:sse-ext}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{EW $R^2_{OOS}$ (\%) and rank of every row of Tables~R1 and R2 in
+windows A--E. Stars follow the Clark--West $p$-value; rank 1 is the highest
+$R^2_{OOS}$ in the table.}
+\label{tab:ext-compare}
+\adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/sample_comparison_r2oos.tex}}
+\end{table}
+
+\paragraph{Economic value.} The 10-year certainty-equivalent return (CER) gain
+of the equal-weighted network combination with macro variables is
+$\ExtCERNNMacroA$\% in A, $\ExtCERNNMacroB$\% in B, $\ExtCERNNMacroD$\% in D and
+$\ExtCERNNMacroE$\% in E; from forward rates only it is $\ExtCERNNFwdA$\% in A,
+$\ExtCERNNFwdB$\% in B and $\ExtCERNNFwdD$\% in D. The CER falls much less than the
+$R^2_{OOS}$ in window B because the weights are winsorized to $[-1,2]$, which
+caps the loss from an extreme forecast. Table~\ref{tab:ext-sharpe} reports
+Sharpe ratios by NBER regime; \ExtNSharpeRecHigher{} of its \ExtNSharpeCells{}
+cells are higher in recessions than in expansions. The only recession after
+2017 is the one in 2020, so the post-publication recession estimates rest on
+two months.
+
+\begin{table}[H]
+\centering\small
+\caption{Extended sample: annualized CER gains (\%), corrigendum timing
+(compare Table R3, Panel A), 1989:01--\ExtLastOrigin{}.}
+\label{tab:ext-cer}
+\resizebox{\textwidth}{!}{\input{\outdir/table5_cer_corrigendum_ext.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Annualized CER gains (\%) of the 10-year and the six-bond allocation
+in windows A--E (corrigendum timing, Table R3 layout). The multivariate
+allocation is fragile for the reasons in Table~\ref{tab:alldiag}.}
+\label{tab:ext-cer-compare}
+\resizebox{\textwidth}{!}{\input{\outdir/sample_comparison_cer.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Extended sample: annualized Sharpe ratios in NBER expansions and
+recessions, corrigendum timing (compare Table~\ref{tab:sharpe}).}
+\label{tab:ext-sharpe}
+\input{\outdir/table6_sharpe_ext.tex}
+\end{table}
 
 \section{Extension: Credit Stress and Bond Return Predictability}
 

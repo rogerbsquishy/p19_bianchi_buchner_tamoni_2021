@@ -4,6 +4,8 @@ Every statistic quoted in the report comes from these macros, so a value
 containing a LaTeX special character must not break the compile.
 """
 
+import pytest
+
 from report_numbers import latex_escape, to_tex
 
 
@@ -20,6 +22,11 @@ def test_special_characters_are_escaped():
         r"Orders \& inventories\_10\% \#1 \{x\} \$y "
         r"\textasciitilde{} \textasciicircum{} \textbackslash{}z"
     )
+
+
+def test_macro_names_must_be_letters_only():
+    with pytest.raises(ValueError, match="letters only"):
+        to_tex({"ExtNoShock2020": "1"})
 
 
 def test_group_names_survive_to_tex():

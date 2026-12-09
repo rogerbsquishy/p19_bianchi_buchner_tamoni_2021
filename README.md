@@ -190,8 +190,26 @@ cover holding periods through 2025-12. Select the extension with
   trained on the cluster (see `slurm/README.md`).
 - **Scope.** The extension covers the corrigendum timing only (no
   `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, the same
-  as the paper sample. The evaluation steps (R²OOS tables, portfolios, Figure 5,
-  reconciliation, report) still run on the paper sample only.
+  as the paper sample. Figure 5 and the reconciliation with the published
+  tables still run on the paper sample only: the published tables end in 2017-12.
+- **Results (#12).** `uv run doit evaluate_oos portfolio compare_samples` builds,
+  with the `_ext` suffix, Tables 1/R1 and 2/R2 with Clark–West stars
+  (`table1_r2oos_ext.*`, `table2_r2oos_ext.*`), Figure R1
+  (`figure_r1_sse_ext.png`), Table R3 Panel A (`table5_cer_corrigendum_ext.*`)
+  and Table 6 (`table6_sharpe_ext.*`). Unlike the replication files they hold no
+  published values, so there is no `r2oos_vs_paper_ext.csv`.
+  `src/compare_samples.py` compares five windows: A the replication, B the
+  extension, C the extension cut to A's months, D the months after 2017-12, and
+  E the extension without the 2020 origins. It writes
+  `sample_comparison_{r2oos,summary,cer}.*` (rankings, models beating the
+  historical mean, CER) and `sample_comparison_peaks.csv` (the largest forecast
+  of each model in 2020). Window C is the like-for-like check against A:
+  forward-rate linear models forecast identically in A and C, while macro models
+  and networks differ through the dropped series and the new seeds. Main
+  finding: with macro variables the networks beat the historical mean in the
+  replication months and in the extension without 2020, but not through 2020,
+  when macro models forecast hundreds of percent. The report discusses it in
+  "Extended-sample results".
 
 ## Configuration
 
@@ -271,6 +289,9 @@ their null model's origins).
   forecast. The portfolio covariance uses only realized errors, and every
   committed forecast set (paper sample, original timing, and extension) is on
   `forecast_schedule()`'s origins with the timing its manifest records.
+- `src/test_extension.py` also covers the sample comparison (windows, ranks, the
+  summary counts) and checks on the committed caches that forward-rate linear
+  models forecast the same in the replication and the extension.
 - `src/test_extension.py`, `src/test_crisis_measure.py`,
   `src/test_crisis_regimes.py`, `src/test_stress_regression.py`, and
   `src/test_variable_importance.py`: the extended sample, the credit-stress
