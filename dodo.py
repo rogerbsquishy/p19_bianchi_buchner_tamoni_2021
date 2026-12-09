@@ -470,7 +470,13 @@ def task_stress_regression_ext():
 
 # Crisis Test 1 (#14): added once #7 (the network gap) was explained and
 # closed, as the pre-registration requires. It only re-splits cached forecasts.
-CRISIS_REGIME_OUTPUTS = ["crisis_regime_r2oos", "crisis_regime_drop_one"]
+CRISIS_REGIME_OUTPUTS = [
+    "crisis_regime_r2oos",
+    "crisis_regime_drop_one",
+    # Robustness: forward-rate-only networks against PCA(10), matched information sets
+    "crisis_regime_matched",
+    "crisis_regime_drop_one_matched",
+]
 
 
 def _crisis_regimes_task(suffix, flag, dataset, validate_task):
@@ -526,13 +532,15 @@ def task_crisis_regimes_ext():
 
 
 def task_crisis_regimes_both():
-    """Extension (#14): the report's Test 1 figure and drop-one table, both samples"""
+    """Extension (#14): the report's Test 1 figure, drop-one and matched-information tables, both samples"""
     return {
         "actions": ["python ./src/calc_crisis_regimes.py --both-samples"],
         "targets": [
             OUTPUT_DIR / "crisis_regime_r2oos.png",
             OUTPUT_DIR / "crisis_regime_drop_one_both.csv",
             OUTPUT_DIR / "crisis_regime_drop_one_both.tex",
+            OUTPUT_DIR / "crisis_regime_matched_both.csv",
+            OUTPUT_DIR / "crisis_regime_matched_both.tex",
         ],
         "file_dep": [
             "./src/calc_crisis_regimes.py",
@@ -757,7 +765,11 @@ OUTPUT_FILES = [
     OUTPUT_DIR / "crisis_regime_r2oos.png",
     *[
         OUTPUT_DIR / f"{name}.{ext}"
-        for name in ("stress_regression_both", "crisis_regime_drop_one_both")
+        for name in (
+            "stress_regression_both",
+            "crisis_regime_drop_one_both",
+            "crisis_regime_matched_both",
+        )
         for ext in ("csv", "tex")
     ],
     *(EXTENSION_RESULT_OUTPUTS if BBT_EXT_AVAILABLE else []),

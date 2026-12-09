@@ -179,7 +179,8 @@ def plot(by_series, by_group, path, top=20):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    fig, axes = plt.subplots(2, 2, figsize=(14, 11))
+    # Drawn close to the size it is printed at (the report's text width), so the labels stay legible
+    fig, axes = plt.subplots(2, 2, figsize=(13, 11), layout="constrained")
     for col, (ax_s, ax_g), years in (
         ("xr2", axes[:, 0], 2),
         ("xr10", axes[:, 1], 10),
@@ -187,15 +188,20 @@ def plot(by_series, by_group, path, top=20):
         s = by_series[col].sort_values(ascending=False).head(top)[::-1]
         ax_s.barh([series_label(c) for c in s.index], s.values, color="#4C72B0")
         ax_s.set_title(
-            f"({'a' if years == 2 else 'b'}) Top {top} series, {years}-year bond"
+            f"({'a' if years == 2 else 'b'}) Top {top} series, {years}-year bond",
+            fontsize=12,
         )
         g = by_group[col].sort_values()
         ax_g.barh(g.index, g.values, color="#55A868")
-        ax_g.set_title(f"({'c' if years == 2 else 'd'}) By group, {years}-year bond")
+        ax_g.set_title(
+            f"({'c' if years == 2 else 'd'}) By group, {years}-year bond", fontsize=12
+        )
         for ax in (ax_s, ax_g):
-            ax.set_xlabel("Relative importance")
-            ax.tick_params(axis="y", labelsize=8)
-    fig.tight_layout()
+            ax.set_xlabel("Relative importance", fontsize=11)
+            ax.tick_params(axis="x", labelsize=10)
+            ax.xaxis.set_major_locator(plt.MaxNLocator(4))
+        ax_s.tick_params(axis="y", labelsize=9.5)
+        ax_g.tick_params(axis="y", labelsize=11)
     fig.savefig(path, dpi=150)
     plt.close(fig)
 

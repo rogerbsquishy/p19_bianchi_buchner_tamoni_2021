@@ -100,16 +100,12 @@ EPISODES_BEFORE_OOS = {name: window for name, window in STRESS_EPISODES.items() 
 # Notes printed under each LaTeX table, so the caveats travel with the numbers
 SELECTION_NOTE = ("The proposed rule was chosen after comparing these rules on the same list of episodes, "
                   "so this table flatters it.")
-TABLE_NOTES = {"crisis_episodes": ("Episodes were listed before any rule was run. The indicator uses a change over "
-                                   "several months, so it turns on after stress has begun: \\emph{Yes} means "
-                                   "the indicator was on while stress was underway, not that it predicted the event."),
-               "crisis_rule_comparison": (SELECTION_NOTE + " The Chicago Fed NFCI is re-estimated every week, "
+# crisis_episodes and crisis_validation appear in the report, which writes their notes in its own style
+TABLE_NOTES = {"crisis_rule_comparison": (SELECTION_NOTE + " The Chicago Fed NFCI is re-estimated every week, "
                                           "so its past values change; it is kept as a robustness check only. "
                                           f"Months from {COMPARISON_START} to {COMPARISON_END}."),
                "crisis_sensitivity_grid": (SELECTION_NOTE + " The main results are reported next to every cell "
                                            "of this grid."),
-               "crisis_validation": ("VIX (FRED VIXCLS) starts in 1990, so the VIX rows cover 1990 onward. A "
-                                     "sanity check, not proof: the indicator and the VIX both rise in market stress."),
                "crisis_pre1989_choice": (f"Every rule scored only on the years before {OOS_START[:4]}, so the "
                                          "choice of rule does not rest on the period the tests use.")}
 
@@ -695,7 +691,7 @@ def plot_crisis_measure(dataset, path):
     ax_spread.annotate(f"Out-of-sample\nstarts {OOS_START[:4]}", xy=(oos_start, 1), xycoords=("data", "axes fraction"),
                        xytext=(6, -6), textcoords="offset points", va="top", fontsize=9.5, color="tab:blue",
                        bbox={"boxstyle": "round,pad=0.25", "facecolor": "white", "edgecolor": "none", "alpha": 0.9})
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=150, bbox_inches="tight", pad_inches=0.05)  # no white band between figure and caption
     plt.close(fig)
 
 
@@ -770,6 +766,32 @@ def latex_frame(table):
     return frame, not named
 
 
+# Short labels for the report's rule table (LaTeX only; the CSV keeps the full names). The spread rules use the
+# Baa-Treasury spread, and the report's note says so, along with the "(revised index)" and "(from 1990)" caveats.
+RULE_SUMMARY_LATEX_LABELS = {
+    "Spread 3-month change > 90% quantile (proposed)": "3-month change > 90th pct. (baseline)",
+    "Spread level > 80% quantile": "Level > 80th pct.",
+    "Spread level > 90% quantile": "Level > 90th pct.",
+    "Spread level > 95% quantile": "Level > 95th pct.",
+    "Spread 6-month change > 90% quantile": "6-month change > 90th pct.",
+    "Spread z-score vs. trailing 5 years > 1.5": "5-year z-score > 1.5",
+    "Spread z-score vs. trailing 5 years > 1.0": "5-year z-score > 1.0",
+    "Proposed rule or spread level > 95% quantile": "Baseline or level > 95th pct.",
+    "Chicago Fed NFCI > 0 (revised index)": "NFCI > 0",
+    "Chicago Fed NFCI > 90% quantile (revised index)": "NFCI > 90th pct.",
+    "Baa-Aaa 3-month change > 90% quantile": "Baa-Aaa 3-month change > 90th pct.",
+    "VIX > 30 (from 1990)": "VIX > 30",
+    "VIX > 25 (from 1990)": "VIX > 25",
+    "VIX level > 90% quantile (from 1990)": "VIX > 90th pct.",
+    # columns
+    "stress months (%)": "stress (%)",
+    "recession overlap (%)": "recession (%)",
+    "OOS stress months": "OOS months",
+    "historical episodes": "episodes",
+    "pre-1989 episodes": "pre-1989",
+}
+
+
 def rule_summary(comparison_table, pre_oos_table):
     """
     Shorten the rule comparison to the columns the report shows, with the pre-1989 check next to each rule.
@@ -799,7 +821,7 @@ def rule_summary(comparison_table, pre_oos_table):
     return summary
 
 
-def save_table(table, name, float_format="%.2f", column_format=None):
+def save_table(table, name, float_format="%.2f", column_format=None, latex_labels=None):
     """
     Save a table as CSV and LaTeX in ``OUTPUT_DIR``, with its note (if any) under the LaTeX table.
 
@@ -811,11 +833,14 @@ def save_table(table, name, float_format="%.2f", column_format=None):
         name (str): File name without extension; also the key in ``TABLE_NOTES``.
         float_format (str): Number format for the LaTeX file.
         column_format (str or None): LaTeX column spec, e.g. to wrap a long text column.
+        latex_labels (dict or None): Shorter row and column labels for the LaTeX file only.
 
     Returns:
         None
     """
     table.to_csv(OUTPUT_DIR / f"{name}.csv")
+    if latex_labels:
+        table = table.rename(index=latex_labels, columns=latex_labels)
     frame, keep_index = latex_frame(table)
     latex = frame.to_latex(index=keep_index, float_format=float_format, na_rep="", escape=True,
                            column_format=column_format)
@@ -876,7 +901,8 @@ def main():
     save_table(pre_oos_table, "crisis_pre1989_choice")
 
     # 6. The report's summary of the candidate rules: steps 3 and 5 side by side
-    save_table(rule_summary(comparison_table, pre_oos_table), "crisis_rule_summary", float_format="%.1f")
+    save_table(rule_summary(comparison_table, pre_oos_table), "crisis_rule_summary", float_format="%.1f",
+               latex_labels=RULE_SUMMARY_LATEX_LABELS)
 
     plot_crisis_measure(dataset, OUTPUT_DIR / "crisis_measure.png")
 

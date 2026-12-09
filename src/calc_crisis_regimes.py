@@ -21,6 +21,9 @@ Pre-registered setup (``docs_src/CRISIS_PREREG.md``, section 3):
   stress runs.
 - Fragility check: drop one stress run at a time and recompute.
 - Robustness splits (from 1990): VIX above 30, and the safe-haven regime.
+- Matched information sets (a robustness check added after the pre-registered
+  run): the forward-rate-only network combination (``NNavgEW_fwd``) against
+  the same benchmark, so both models use forward rates only.
 
 The pre-registration requires the neural-net replication gap (#7) to be
 closed or explained first. #7 was closed with a written explanation (README,
@@ -33,12 +36,17 @@ Outputs (``OUTPUT_DIR``):
   with month and run counts.
 - ``crisis_regime_drop_one.csv/.tex``: equal-weighted portfolio R2OOS in
   stress months, dropping one stress run at a time.
+- ``crisis_regime_matched.csv/.tex`` and
+  ``crisis_regime_drop_one_matched.csv/.tex``: the same two tables for the
+  matched-information pair (``MATCHED_MODELS``).
 With ``--both-samples``, after both samples have run, it builds the report's
 outputs that cover both:
 
 - ``crisis_regime_r2oos.png``: equal-weighted portfolio R2OOS by regime for
   each split, one row per sample.
 - ``crisis_regime_drop_one_both.csv/.tex``: the drop-one table of both samples.
+- ``crisis_regime_matched_both.csv/.tex``: the matched-information R2OOS of
+  both samples, stress and normal months for every split.
 
 With ``--BBT_SAMPLE=extended`` it splits the extended sample's forecasts
 (origins through 2024-12, from the committed extension cache) and every output
@@ -68,6 +76,12 @@ SAMPLE_SUFFIX = config("BBT_SAMPLE_SUFFIX")  # "" for the paper sample, "_ext" f
 MODELS = {"Network combination": "NNavgEW_macro",  # corrigendum Table R2, equal weight across all networks
           "PCA(10)": "PCA10_fwd"}  # linear forward-rate benchmark: OLS on all ten forward rates
 BENCHMARK = "HistoricalMean"
+
+# Robustness check, not pre-registered: the pre-registered pair differs in information set (the networks also see
+# macro data), so the same split is repeated with the forward-rate-only networks (corrigendum Table R1) against the
+# same linear benchmark. Both then use forward rates only, and the comparison isolates the model, not the inputs.
+MATCHED_MODELS = {"Network combination (forward rates)": "NNavgEW_fwd",  # corrigendum Table R1, equal weight
+                  "PCA(10)": "PCA10_fwd"}
 
 # Splits: column of crisis_measure.parquet -> label. The first is the main test.
 SPLITS = {"credit_stress_flag": "Credit stress (main)",
@@ -270,13 +284,47 @@ def drop_one_both_samples(drop_one_tables):
     """
     blocks = {}
     for sample, table in drop_one_tables.items():
-        models = [column for column in table.columns if column in MODELS]
+        models = [column for column in table.columns if column in MODELS or column in MATCHED_MODELS]
         gap = table.drop(columns=models + ["stress months left"]).iloc[:, 0]
         block = table[["stress months left", *models]].assign(**{"difference (pp)": gap})
         block = block.rename(columns={"stress months left": "stress months"})
         block.index = ["None" if run == "None" else run.replace("-", ":").replace(" to ", "–") for run in table.index]
         block.index.name = "episode excluded"
         blocks[sample] = block
+    return pd.concat(blocks, names=["sample"])
+
+
+def matched_both_samples(regime_tables, column="EW"):
+    """
+    Stack the matched-information R2OOS of both samples: stress and normal months for every split.
+
+    Args:
+        regime_tables (dict): Sample label -> table from ``r2_by_regime`` for ``MATCHED_MODELS``, indexed by
+            (split, regime, model), as saved by ``main``.
+        column (str): Maturity or ``"EW"``.
+
+    Returns:
+        pd.DataFrame: Indexed by (sample, split, regime); months, both models' R2OOS and the gap in pp.
+
+    >>> nn, linear = MATCHED_MODELS
+    >>> rows = [("Credit stress (main)", regime, model) for regime in ("Stress", "Normal", "All labeled months")
+    ...         for model in (nn, linear)]
+    >>> table = pd.DataFrame({"EW": [6.0, -160.0, 1.0, -36.0, 2.0, -50.0], "months": [32, 32, 316, 316, 348, 348]},
+    ...                      index=pd.MultiIndex.from_tuples(rows, names=["split", "regime", "model"]))
+    >>> out = matched_both_samples({"1989:01–2017:12": table})
+    >>> out["difference (pp)"].tolist(), out.index.get_level_values("regime").tolist()
+    ([166.0, 37.0], ['Stress', 'Normal'])
+    """
+    nn, linear = MATCHED_MODELS
+    blocks = {}
+    for sample, table in regime_tables.items():
+        rows = []
+        for split in table.index.get_level_values("split").unique():
+            for regime in ("Stress", "Normal"):
+                nn_r2, linear_r2 = table.loc[(split, regime, nn), column], table.loc[(split, regime, linear), column]
+                rows.append({"split": split, "regime": regime, "months": int(table.loc[(split, regime, nn), "months"]),
+                             nn: nn_r2, linear: linear_r2, "difference (pp)": nn_r2 - linear_r2})
+        blocks[sample] = pd.DataFrame(rows).set_index(["split", "regime"])
     return pd.concat(blocks, names=["sample"])
 
 
@@ -299,6 +347,9 @@ def both_samples(column="EW"):
                                    keep_default_na=False)  # keep the "None" row's label as text
                 for suffix, label in SAMPLE_LABELS.items()}
     save_table(drop_one_both_samples(drop_one), "crisis_regime_drop_one_both", float_format="%.1f")
+    matched = {label: pd.read_csv(OUTPUT_DIR / f"crisis_regime_matched{suffix}.csv", index_col=[0, 1, 2])
+               for suffix, label in SAMPLE_LABELS.items()}
+    save_table(matched_both_samples(matched, column), "crisis_regime_matched_both", float_format="%.1f")
 
 
 def save_table(table, name, float_format="%.2f"):
@@ -354,10 +405,21 @@ def main():
     drop_one_table = r2_dropping_each_run(sample, label_origins(origins, crisis_dataset[MAIN_SPLIT]))
     save_table(drop_one_table, "crisis_regime_drop_one")
 
+    # 3. Robustness (not pre-registered): the same splits with matched information sets
+    matched = build_common_sample(forecasts, realized, MATCHED_MODELS)
+    matched_origins = matched["realized"].index
+    matched_table = pd.concat({label: r2_by_regime(matched, label_origins(matched_origins, crisis_dataset[column]))
+                               for column, label in SPLITS.items()}, names=["split"])
+    save_table(matched_table, "crisis_regime_matched")
+    matched_drop_one = r2_dropping_each_run(matched, label_origins(matched_origins, crisis_dataset[MAIN_SPLIT]))
+    save_table(matched_drop_one, "crisis_regime_drop_one_matched")
+
     with pd.option_context("display.width", 200, "display.precision", 2):
         print(f"Origins {origins[0]:%Y-%m} to {origins[-1]:%Y-%m} ({len(origins)} months)")
         print(regime_table.to_string())
         print(drop_one_table.to_string())
+        print("Matched information sets (robustness):")
+        print(matched_table.to_string())
 
 
 if __name__ == "__main__":

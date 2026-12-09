@@ -384,6 +384,14 @@ Test 1 ran after that.
 - The alternative regime definitions do not support a stress-specific
   advantage: with VIX above 30, the difference shrinks (original sample) or
   reverses (extended sample), and the safe-haven regime gives mixed results.
+- **Matched information sets (robustness, not pre-registered).** The networks
+  above also use macro data, while PCA(10) uses forward rates only. With the
+  forward-rate-only network combination (Table R1) instead, the advantage
+  is again larger in stress months (+173.5 vs +37.1 pp to 2017, +143.8 vs
+  +33.3 pp to 2024), and these networks do slightly *better* in stress months
+  (+6.1% vs +0.6%; +5.7% vs −1.4%), as they do with VIX above 30. The
+  networks' decline in stress months above therefore comes from the macro
+  inputs. Appendix table `crisis_regime_matched_both`.
 
 If the linear model's problem is that it ignores stress, telling it about
 stress should help; Test 2 checks this.
@@ -435,9 +443,10 @@ crisis_regimes crisis_regimes_ext stress_regression_both crisis_regimes_both`
 - `stress_regression_*.csv/.tex` and `stress_regression.png`: Test 2;
 - `crisis_regime_*.csv/.tex` and `crisis_regime_r2oos.png` (both samples in
   one figure): Test 1;
-- `stress_regression_both`, `crisis_regime_drop_one_both` and
-  `crisis_rule_summary` (`.csv/.tex`): the report's two-sample tables and the
-  appendix table of candidate rules.
+- `stress_regression_both`, `crisis_regime_drop_one_both`,
+  `crisis_regime_matched_both` and `crisis_rule_summary` (`.csv/.tex`): the
+  report's two-sample tables and the appendix tables of the matched-information
+  check and of candidate rules.
 
 **Limitations.** Even through 2024 the tests rest on 15 stress episodes,
 so the results are robustness evidence, not proof. Test 1 describes our
