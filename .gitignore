@@ -255,3 +255,6 @@ src/z_scratch_pipeline_template.ipynb
 # Committed out-of-sample forecast cache (see README and src/forecast_cache.py)
 !data_manual/forecasts/
 !data_manual/forecasts/**
+
+# Copied from docs_src/CRISIS_PREREG.md by `doit build_chartbook_site`
+docs_src/site/project_overview/crisis_prereg.md

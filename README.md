@@ -1,14 +1,35 @@
-p19_bianchi_buchner_tamoni_2021
-===============================
+Bond Risk Premiums with Machine Learning: A Replication of Bianchi, Büchner, and Tamoni (2021)
+==============================================================================================
+
+FINM 32800 final project, group P19 (`p19_bianchi_buchner_tamoni_2021`):
+Lance Emry, Ivy Chan, Luke Harris, and Samuel Garcia Villar.
 
 ## About this project
 
-Bond Risk Premiums with Machine Learning
-
 This project replicates the out-of-sample bond excess return forecasts of
 Bianchi, Büchner, and Tamoni (2021, *Review of Financial Studies*), "Bond Risk
-Premiums with Machine Learning". The authors' code is in
-`ProvidedReplicationCode/`. The replication code is in `src/`.
+Premiums with Machine Learning", and its corrigendum, updates them through
+the latest data, and adds a credit-stress extension. The authors' code is in
+`ProvidedReplicationCode/`. The replication code is in `src/`. The full
+write-up is the report, `reports/bbt_report.pdf`, and the
+[project site](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/) has one page per deliverable.
+
+## Deliverables
+
+| # | Deliverable | Status | Site page | Report section |
+|---|-------------|--------|-----------|----------------|
+| 1 | Bond return and predictor panel: excess returns, yield-curve factors, macro panel, summary table, coverage figure | Done | [Data panel](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/01_data_panel.html) | Data; Data Validation |
+| 2 | Out-of-sample R² by maturity and method, against the Cochrane-Piazzesi and yields-only benchmarks | Done (networks below R1/R2; see 5) | [Out-of-sample R²](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/02_out_of_sample_r2.html) | Out-of-Sample R² |
+| 3 | Economic value for a mean-variance investor | Done for single bonds; multivariate column diagnosed, not replicated | [Economic value](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/03_economic_value.html) | Economic Value |
+| 4 | Variable importance: which macro groups matter | Done; ranking differs, reasons given | [Variable importance](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/04_variable_importance.html) | Which Macro Variables Matter |
+| 5 | Reconciliation with the corrigendum | Done | [Reconciliation](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/05_reconciliation.html) | Reconciliation with the Corrigendum |
+| 6 | Update through the latest data, including the 2022 bond drawdown | Done (origins through 2024:12) | [Update and 2022 drawdown](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/06_update_through_2024.html) | Update |
+| 7 | Extension: credit stress and bond return predictability (pre-registered) | Done, both samples | [Credit-stress extension](https://rogerbsquishy.github.io/p19_bianchi_buchner_tamoni_2021/cb/notebooks/rogerbsquishy--p19_bianchi_buchner_tamoni_2021/07_credit_stress_extension.html) | Extension: Credit Stress |
+
+Each page is a notebook in `src/` (`01_data_panel.ipynb.py` to
+`07_credit_stress_extension.ipynb.py`) that only loads the pipeline's
+outputs. Its numbers come from `src/report_numbers.py`, the same values the
+report prints, so the site and the report agree.
 
 To run everything: install [uv](https://docs.astral.sh/uv/) and run
 `uv run doit` from the project root (see [Quick Start](#quick-start)).
@@ -30,9 +51,10 @@ To run everything: install [uv](https://docs.astral.sh/uv/) and run
 | Table 5/R3 Panel A (CER), multivariate allocation diagnostics, and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table5_all_diagnostics*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
 | Figure 5 (variable importance) | `src/variable_importance.py` | `_output/figure5_variable_importance*.png/.csv` |
 | Reconciliation (original vs. corrigendum) | `src/reconciliation.py` | `_output/reconciliation_*.csv/.tex/.png` |
+| The 2022 bond drawdown (extended sample, origins 2021:01–2022:11) | `src/drawdown_2022.py` | `_output/drawdown_2022*.csv/.tex/.png` |
 | Interactive charts for the site | `src/charts.py` | `_output/*.html`, `_data/*_comparison.parquet` |
 | Unit, replication, and doc tests | `pytest` (run by `uv run doit`, or alone with `uv run pytest`) | `_output/pytest_results.xml` |
-| Tour notebook | `src/01_data_and_results_tour.ipynb.py` | `_output/01_data_and_results_tour.{ipynb,html}` |
+| Deliverable notebooks (one per deliverable) | `src/0*_*.ipynb.py`, helpers in `src/notebook_helpers.py` | `_output/0*_*.{ipynb,html}` |
 | Numbers quoted in the report | `src/report_numbers.py` | `_output/report_numbers.tex` |
 | LaTeX report | `reports/bbt_report.tex` | `reports/bbt_report.pdf` |
 | ChartBook site | `chartbook.toml`, `docs_src/` | `docs/` (published to GitHub Pages by CI) |
@@ -192,6 +214,13 @@ cover holding periods through 2025-12. Select the extension with
   `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, the same
   as the paper sample. Figure 5 and the reconciliation with the published
   tables still run on the paper sample only: the published tables end in 2017-12.
+- **The 2022 bond drawdown.** `src/drawdown_2022.py` (`uv run doit
+  drawdown_2022`) scores every row of Tables R1 and R2 on the origins from
+  2021-01 to 2022-11, whose holding periods include 2022. Every model expected
+  a positive 10-year return there while bonds lost heavily, but most expected
+  less than the historical mean, so they beat it in this window; the models'
+  real failure on the extended sample is 2020. See the report ("The 2022 bond
+  drawdown") and the Deliverable 6 page of the site.
 - **Results (#12).** `uv run doit evaluate_oos portfolio compare_samples` builds,
   with the `_ext` suffix, Tables 1/R1 and 2/R2 with Clark–West stars
   (`table1_r2oos_ext.*`, `table2_r2oos_ext.*`), Figure R1
@@ -306,7 +335,7 @@ outside recessions? The extension builds a real-time credit-stress indicator
 and tests whether bond return predictability depends on it. Both tests were
 pre-registered in [`docs_src/CRISIS_PREREG.md`](docs_src/CRISIS_PREREG.md)
 and committed before either was run. The write-up is the "Extension"
-section of the report.
+section of the report and the Deliverable 7 page of the site.
 
 **The credit-stress indicator (#13).** Month t is a stress month when the
 3-month change in the
@@ -464,7 +493,7 @@ the corrigendum describes.
      the short-maturity forecasts from overfitting. We have not tested this.
 
    The explanation is also in the report ("Reconciliation with the
-   Corrigendum") and in section 3 of the tour notebook.
+   Corrigendum") and on the Deliverable 5 page of the site.
 2. **Ridge with macro data** (Table 2): no penalty grid matches both papers;
    see `RidgeModel` in `src/bbt_models.py`.
 3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
@@ -495,8 +524,8 @@ the corrigendum describes.
    - We did not compute Table 5 Panel B (power utility). Its solution is in
      the paper's Internet Appendix D.1, which we do not have.
 
-   The explanation is in the report ("Economic Value") and in section 4 of
-   the tour notebook.
+   The explanation is in the report ("Economic Value") and on the
+   Deliverable 3 page of the site.
 6. **Figure 5:** housing, labor, and interest rates dominate; the paper finds
    prices and money/credit important at all maturities. Checked with fixed
    rules (`figure5_paper_comparison.csv`), our group ranking agrees with none
@@ -504,8 +533,8 @@ the corrigendum describes.
    correction is not the cause. The rebuilt macro panel (no stock-market
    group, few orders and inventories series), the smaller ensemble, and the
    input scaling for the gradients can contribute. The explanation is in the
-   report ("Which macro variables matter") and in section 5 of the tour
-   notebook on the ChartBook site.
+   report ("Which macro variables matter") and on the Deliverable 4 page of
+   the site.
 
 **Data and compute choices** (deliberate, not planned work):
 

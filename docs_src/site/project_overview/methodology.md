@@ -16,7 +16,12 @@ The pipeline is a `doit` task graph (`dodo.py`):
    certainty-equivalent returns and Sharpe ratios (`src/portfolio.py`),
    variable importance (`src/variable_importance.py`), and the
    reconciliation of both timings with both papers (`src/reconciliation.py`).
-6. **Test** (`pytest`), then build this notebook, the LaTeX report, and this
+   The update compares windows of origins on the extended sample
+   (`src/compare_samples.py`) and scores the 2022 drawdown
+   (`src/drawdown_2022.py`); the extension builds the credit-stress indicator
+   and runs its two tests (`src/calc_crisis_measure.py`,
+   `src/calc_crisis_regimes.py`, `src/calc_stress_regression.py`).
+6. **Test** (`pytest`), then build the deliverable notebooks, the LaTeX report, and this
    site.
 
 Analysis settings (sample window, out-of-sample start, yield source, timing,

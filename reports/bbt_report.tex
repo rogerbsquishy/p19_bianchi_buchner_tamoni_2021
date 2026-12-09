@@ -21,8 +21,8 @@
 \input{\outdir/report_numbers.tex}
 
 \title{Bond Risk Premiums with Machine Learning:\\A Replication of \citet{bianchi2021bond}}
-\author{FINM 32800 Final Project, Group P19}
-\date{\today}
+\author{Lance Emry \and Ivy Chan \and Luke Harris \and Samuel Garcia Villar}
+\date{FINM 32800 Final Project, Group P19\\[0.3em]\today}
 
 \begin{document}
 \maketitle
@@ -396,8 +396,9 @@ include the 2022 bond drawdown. The extended sample has forecast origins
 through 2024:12, the last origin whose 12-month return is observed, and is
 selected with \texttt{--BBT\_SAMPLE=extended}; its files carry an
 \texttt{\_ext} suffix, so the replication above is unchanged. The replication
-tables in this report stay on the original sample. The extension below runs
-both of its tests on both samples. 
+tables in this report stay on the original sample. Section~\ref{sec:drawdown}
+scores every model on the 2022 drawdown, and the extension below runs both of
+its tests on both samples.
 
 There are two reasons that our analysis ends in 2024:12, almost 2 years ago. First,
 the forward rates are compared to realized one-year excess returns measured a year 
@@ -564,6 +565,81 @@ allocation is fragile for the reasons in Table~\ref{tab:alldiag}.}
 recessions, corrigendum timing (compare Table~\ref{tab:sharpe}).}
 \label{tab:ext-sharpe}
 \input{\outdir/table6_sharpe_ext.tex}
+\end{table}
+
+\subsection{The 2022 bond drawdown}
+\label{sec:drawdown}
+
+The extended sample contains the 2022 bond drawdown. We score every model on
+window F: the \DDOrigins{} origins from \DDStart{} to \DDEnd{}, which are
+exactly the origins whose 12-month holding period includes a month of 2022.
+The window is defined by the calendar alone, before looking at any forecast
+(\texttt{src/drawdown\_2022.py}).
+
+These are the worst months of the sample for a bond investor. The 10-year
+excess return averages $\DDRealTen$\% over window F, against $\DDRealTenAll$\%
+over all \NOriginsExt{} extended-sample origins, and reaches $\DDMinTen$\% at
+the \DDMinTenOrigin{} origin; the 2-year and 5-year excess returns average
+$\DDRealTwo$\% and $\DDRealFive$\%. The worst run of \DDOrigins{} consecutive
+origins in the extended sample starts at \DDWorstStart{} (mean
+$\DDWorstMean$\%) and largely overlaps window F. The window holds
+\DDOriginSharePct\% of the origins but \DDSSEShareTenPct\% of the historical
+mean's squared 10-year forecast errors (\DDSSEShareEWPct\% for the
+equal-weighted portfolio).
+
+Almost no model foresaw the drawdown. The historical mean forecasts a 10-year
+excess return of $\DDBenchTen$\% on average in window F, and only
+\DDOneNegMean{} of the \DDOneModels{} forward-rate models (\DDOneNegMeanModels)
+and \DDTwoNegMean{} of the \DDTwoModels{} macro models forecast a negative
+average. The network
+combinations forecast $\DDNNFwdMeanTen$\% (forward rates) and
+$\DDNNMacroMeanTen$\% (with macro variables), the Cochrane--Piazzesi
+regression $\DDCPMeanTen$\%. But most models forecast a lower return than the
+historical mean (\DDOneBelowBench{} of \DDOneModels{} in Table~R1 and
+\DDTwoBelowBench{} of \DDTwoModels{} in Table~R2), so relative to it they do
+better in the drawdown than over the post-publication period as a whole
+(Table~\ref{tab:drawdown}): \DDOnePositiveF{} of the \DDOneModels{} rows of
+Table~R1 and \DDTwoPositiveF{} of the \DDTwoModels{} rows of Table~R2 have a
+positive EW $R^2_{OOS}$ in window F, against \DDOnePositiveD{} and
+\DDTwoPositiveD{} over \ExtPostStart{}--\ExtLastOrigin{}, and \DDOneBetterThanD{} and
+\DDTwoBetterThanD{} rows score higher in window F than over
+\ExtPostStart{}--\ExtLastOrigin{}. The
+best are \DDOneBest{} in Table~R1 ($\DDOneBestEW$\%) and \DDTwoBest{} in
+Table~R2 ($\DDTwoBestEW$\%). The network combination with macro variables has an EW
+$R^2_{OOS}$ of $\DDNNMacroEW$\% in window F against $\DDNNMacroEWD$\% over
+\ExtPostStart{}--\ExtLastOrigin{}. The same holds for economic value: the 10-year CER gain of that
+combination is $\DDCERNNMacroF$\% in window F against $\DDCERNNMacroD$\% over
+\ExtPostStart{}--\ExtLastOrigin{} (Table~\ref{tab:drawdown-cer}), because an investor who expects a
+lower return holds less of the bond as it falls. With \DDOrigins{} overlapping
+annual returns these are descriptive statistics, not tests. The drawdown is
+hard in absolute terms, but it is not where the models lose to the
+historical mean; that happens in 2020 (Section~\ref{sec:ext-results}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{\outdir/drawdown_2022.png}
+\caption{Realized 10-year excess return over the next 12 months and the
+forecasts of selected models, origins \ExtPostStart{}--\ExtLastOrigin{},
+corrigendum timing. The shaded band is window F (\DDStart--\DDEnd).}
+\label{fig:drawdown}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\caption{The 2022 bond drawdown: EW $R^2_{OOS}$ (\%) over
+\ExtPostStart{}--\ExtLastOrigin{} and in window F, the 10-year $R^2_{OOS}$ in window F, and the mean 10-year
+forecast (\%) in window F, every row of Tables R1 and R2. The realized
+10-year excess return averages $\DDRealTen$\% in window F.}
+\label{tab:drawdown}
+\adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/drawdown_2022_r2oos.tex}}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{The 2022 bond drawdown: annualized 10-year CER gains (\%) over
+\ExtPostStart{}--\ExtLastOrigin{} and in window F, corrigendum timing (Table R3 rows).}
+\label{tab:drawdown-cer}
+\input{\outdir/drawdown_2022_cer.tex}
 \end{table}
 
 \section{Extension: Credit Stress and Bond Return Predictability}
