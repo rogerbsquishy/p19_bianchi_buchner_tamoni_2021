@@ -217,7 +217,7 @@ def plot_regime_r2(regime_tables, path, column="EW"):
     """
     Bar chart of R2OOS by regime and model: one row of panels per sample, one panel per split.
 
-    Rows are labelled "(a)", "(b)", ... in order, and the models share one legend, top right. The figure has no
+    Rows are labelled "(a)", "(b)", ... in order, and the models share one legend, centred below the last row. The figure has no
     titles beyond that: like the replication figures, it is described by its caption in the report.
 
     Args:
@@ -241,8 +241,9 @@ def plot_regime_r2(regime_tables, path, column="EW"):
     bar_width = 0.8 / len(models)
     n_rows = len(regime_tables)
 
-    fig = plt.figure(figsize=(11, 4.1 * n_rows))
-    rows = np.atleast_1d(fig.subfigures(n_rows, 1))
+    legend_height = 0.35  # inches, a strip under the last row for the shared legend
+    fig = plt.figure(figsize=(11, 4.1 * n_rows + legend_height))
+    *rows, legend_fig = fig.subfigures(n_rows + 1, 1, height_ratios=[4.1] * n_rows + [legend_height])
     for letter, row_fig, table in zip("abcdefgh", rows, regime_tables.values()):
         row_axes = row_fig.subplots(1, len(splits), sharey=True)
         row_fig.subplots_adjust(left=0.08, right=0.98, top=0.82, bottom=0.17, wspace=0.08)
@@ -259,9 +260,8 @@ def plot_regime_r2(regime_tables, path, column="EW"):
             ax.grid(axis="y", alpha=0.3)
         row_axes[0].set_ylabel("Out-of-sample R² (%)")
     handles, labels = row_axes[0].get_legend_handles_labels()
-    # One legend for the whole figure, on the first row's title line
-    rows[0].legend(handles, labels, loc="upper right", bbox_to_anchor=(0.98, 0.995), ncol=len(models),
-                   frameon=False, fontsize=9.5)
+    # One legend for the whole figure, centred under the last row
+    legend_fig.legend(handles, labels, loc="center", ncol=len(models), frameon=False, fontsize=9.5)
     fig.savefig(path, dpi=150)
     plt.close(fig)
 

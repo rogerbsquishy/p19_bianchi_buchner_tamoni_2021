@@ -21,7 +21,7 @@
 \input{\outdir/report_numbers.tex}
 
 \title{Bond Risk Premiums with Machine Learning:\\A Replication of \citet{bianchi2021bond}}
-\author{Ivy Chan \and Lance Emry \and Luke Harris \and Samuel Garcia Villar}
+\author{Ivy Chan \and Lance Emry \and Samuel Garcia Villar \and Luke Harris}
 \date{FINM 32800 Final Project, Group P19\\[0.3em]\today}
 
 \begin{document}
@@ -41,17 +41,20 @@ estimates, while neural networks exhibit a larger discrepancy of
 \MedianGapNNCorr{} pp. Under the original timing, the corresponding
 discrepancies are \MedianGapLinOrig{} and \MedianGapNNOrig{} pp,
 respectively. We further examine the economic value of return
-forecasts and extend the out-of-sample evaluation through December
-2024. Finally, we investigate whether credit market stress explains
+forecasts and extend the out-of-sample evaluation to forecast origins
+through December 2024, finding that models incorporating macroeconomic
+predictors experience substantial deterioration around the COVID-19
+shock. Finally, we investigate whether credit market stress explains
 the relative predictive advantage of neural networks and provides
-incremental information beyond forward rates. Although neural
-networks exhibit greater relative predictive performance during
-periods of credit stress, the advantage in the pre-registered
-specifications primarily reflects deterioration in the linear
-benchmark. However, comparisons using matched information sets reveal
-a modest improvement in the predictive performance of forward-rate-only
-neural networks during stress periods. We find no statistically significant evidence
-that incorporating credit stress improves linear return predictability.
+incremental information beyond forward rates. The networks' predictive
+advantage over the linear benchmark is greater during periods of
+credit stress, primarily reflecting deterioration in the benchmark
+under the pre-registered specifications. A matched-information
+robustness check (not pre-registered), however, reveals modest improvements in the
+predictive accuracy of forward-rate-only neural networks during stress
+periods. We find no statistically significant evidence that credit
+stress provides incremental predictive information beyond forward
+rates.
 Our findings highlight the importance of estimation timing, data
 availability, and benchmark selection in assessing machine learning
 applications to bond risk premiums.
@@ -62,8 +65,9 @@ applications to bond risk premiums.
 
 Whether excess returns on Treasury bonds are predictable matters for term
 structure models, for the transmission of monetary policy, and for investors
-who allocate between bonds and cash. Under the expectations hypothesis, bond
-risk premiums are constant and excess returns cannot be forecast. A long
+who allocate between bonds and cash. Under the expectations hypothesis with
+constant term premiums, expected excess bond returns are constant, leaving no
+scope for predictors to forecast time variation in expected returns. A long
 literature finds otherwise: forward rates \citep{cochrane2005bond} and
 macroeconomic factors \citep{ludvigson2009macro} predict annual excess returns,
 which points to time-varying risk premiums.
@@ -84,7 +88,8 @@ original and the corrected estimation windows on the same data and code, which
 isolates the effect of the correction on forecast accuracy, economic value,
 and variable importance
 (Sections~\ref{sec:r2}--\ref{sec:importance}). Third, we extend the
-out-of-sample evaluation through December 2024, a period that includes the
+out-of-sample evaluation to forecast origins through December 2024, whose
+returns are realized through December 2025, a period that includes the
 COVID-19 shock and the 2022 bond drawdown (Section~\ref{sec:update}). Fourth,
 we test, with a pre-registered design, whether credit market stress explains
 the relative performance of the networks and whether it carries predictive
@@ -93,15 +98,17 @@ information beyond forward rates (Section~\ref{sec:extension}).
 Switching only the training window moves our results from the original tables
 toward the corrected ones, a qualitative reconciliation of the two papers.
 Under the corrected timing, our linear and tree models are within a median
-\MedianGapLinCorr{} pp of the published out-of-sample $R^2$, while our networks
-fall short by a median \MedianGapNNCorr{} pp. The correction also lowers
+\MedianGapLinCorr{} pp of the published out-of-sample $R^2$, while our neural
+networks exhibit a larger median absolute discrepancy of \MedianGapNNCorr{} pp
+and lie below the published values in \NNBelowPaperCorr{} of
+\NNRowsCorr{} rows. The correction also lowers
 economic value: the 10-year certainty-equivalent gain of the group-ensemble
 network falls from \EnsemCERTenOursOrig\% to \EnsemCERTenOursCorr\%. In the
 extended sample, models with macroeconomic predictors break down around the
 2020 shock, while the ranking of the forward-rate models is stable. Finally,
 the networks' advantage over the linear benchmark is larger during credit
-stress, but credit stress adds no significant predictive information to the
-linear benchmark. Section~\ref{sec:conclusion} concludes.
+stress, but we find no statistically significant evidence that credit stress
+provides incremental predictive information beyond forward rates. Section~\ref{sec:conclusion} concludes.
 
 \section{Data and Sample Construction}
 \label{sec:data}
@@ -537,7 +544,7 @@ its tests on both samples.
 The extended sample terminates in 2024:12 because of the 12-month forecast
 horizon and the availability of the underlying yield-curve data. Each forecast
 is evaluated against the excess return over the following 12 months, and the
-Liu--Wu data currently end in 2025:12, so 2024:12 is the last origin whose
+Liu--Wu data currently end in \ExtReturnsEnd{}, so \ExtEnd{} is the last origin whose
 return is realized.
 
 Parallelized estimation on the RCC Midway cluster, submitted as SLURM batch
@@ -568,7 +575,7 @@ forecasts behind the tables above.
 \item[B] \textbf{Extended.} 1989:01--\ExtLastOrigin{}, \ExtNOriginsB{} origins.
 \item[C] \textbf{Extended, cut to the replication's months.} The extended
 forecasts from window A's origins. The extension drops one macro series and
-re-estimates the networks with new seeds, so macro models and networks differ
+re-estimates the networks with new seeds, so models with macroeconomic predictors and networks differ
 from A on these months. Models that use only forward rates and no seeds
 forecast identically in A and C, which a unit test checks. C is therefore the
 like-for-like comparison with A.
@@ -607,7 +614,7 @@ changes the result, and the reason is the year 2020. In window A,
 \ExtTwoSignifA{} of them significantly. Over the full extended sample only
 \ExtTwoPositiveB{} do, and the network combination falls from
 $\ExtNNMacroEWA$\% to $\ExtNNMacroEWB$\%, and to $\ExtNNMacroEWD$\% after 2017. After
-the 2020 macro shock the macro models extrapolate: \ExtNPeakOverHundred{}
+the 2020 macroeconomic shock the models with macroeconomic predictors extrapolate: \ExtNPeakOverHundred{}
 models forecast a 10-year excess return above 100\% at least once in 2020, and
 the Ludvigson--Ng factor model (\texttt{\ExtPeakModel{}}) forecasts
 \ExtPeakValue\% in a single month. A few such origins decide those rows. Without
@@ -642,7 +649,7 @@ one-sided $p$-value.}
 \centering\small
 \caption{Extended sample, 1989:01--\ExtLastOrigin{}: out-of-sample $R^2$ (\%)
 from forward rates and macroeconomic predictors, corrigendum timing (compare
-Table~\ref{tab:r2-macro}). The very negative rows are the macro models that
+Table~\ref{tab:r2-macro}). The very negative rows are the models with macroeconomic predictors that
 extrapolate in 2020.}
 \label{tab:ext-r2}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_ext.tex}}
@@ -726,7 +733,7 @@ equal-weighted portfolio).
 Almost no model foresaw the drawdown. The historical mean forecasts a 10-year
 excess return of $\DDBenchTen$\% on average in window F, and only
 \DDOneNegMean{} of the \DDOneModels{} forward-rate models (\DDOneNegMeanModels)
-and \DDTwoNegMean{} of the \DDTwoModels{} macro models forecast a negative
+and \DDTwoNegMean{} of the \DDTwoModels{} models with macroeconomic predictors forecast a negative
 average. The network
 combinations forecast $\DDNNFwdMeanTen$\% (forward rates) and
 $\DDNNMacroMeanTen$\% (with macroeconomic predictors), the Cochrane--Piazzesi
@@ -818,6 +825,8 @@ stress. It also identifies all three episodes preceding the
 out-of-sample evaluation period. Although no forecast results enter
 the selection of the indicator, the historical episode coverage is
 not an independent validation of the selected specification.
+The baseline is thus an economically motivated, empirically
+calibrated indicator rather than an objectively optimal rule.
 Accordingly, Test~2 considers a sensitivity grid combining one-,
 three-, and six-month spread changes with the 85th, 90th, and 95th
 percentiles.
@@ -984,7 +993,9 @@ $\RegimeFwdVixGapNormal$ pp in normal months in the original sample),
 whereas the safe-haven classification still shows the larger difference
 in normal months. Thus, while the networks are relatively more resilient
 during periods of credit spread widening, this finding does not
-generalize across all definitions of financial stress. In Test~2, we examine whether incorporating credit stress
+generalize across all definitions of financial stress. The regime
+comparisons in Test~1 are descriptive: we do not test formally whether
+the stress and normal differences are equal. In Test~2, we examine whether incorporating credit stress
 directly into the linear model improves its predictive performance.
 
 \begin{figure}[H]
@@ -1019,8 +1030,9 @@ information beyond recessions. Since NBER recession dates are
 announced retrospectively, this comparison gives the recession
 dummy an informational advantage.
 
-Adding the credit-stress indicator does not improve the predictive
-performance of the linear benchmark. Over the \StressNMonths{}
+We find no statistically significant evidence that adding the
+credit-stress indicator improves the predictive performance of the
+linear benchmark. Over the \StressNMonths{}
 out-of-sample months, adding the indicator to PCA(10) changes
 $R^2_{OOS}$ by $\StressRtwoVsNullMain$ pp ($p=\StressCWpMain$),
 while adding it to PCA(3) changes $R^2_{OOS}$ by
@@ -1141,7 +1153,9 @@ relative performance cannot be attributed solely to nonlinearities;
 that comparison was also added after the pre-registered tests and is
 a robustness check. The null result of Test~2 should not be read as
 evidence of no effect: with \CrisisNFlaggedOOS{} out-of-sample stress
-months in \CrisisNRunsOOS{} episodes, the test has limited power to
+months in \CrisisNRunsOOS{} episodes in the original sample
+(\RegimeExtNStress{} in \RegimeExtNRuns{} through \ExtEnd{}), the test has
+limited power to
 detect a modest improvement. Finally, the credit-stress specification
 was selected using the same historical episodes against which it
 is evaluated (Table~\ref{tab:rules}). Although the sensitivity
@@ -1173,20 +1187,25 @@ finds that the networks' relative advantage over the linear benchmark is
 larger during credit stress. For the pre-registered specification, this
 advantage primarily reflects a deterioration of the linear benchmark; with
 matched information sets, the forward-rate-only networks also improve
-modestly during stress. Incorporating credit stress into the linear benchmark
-does not yield a statistically significant improvement in out-of-sample
-predictability.
+modestly during stress. We find no statistically significant evidence that
+credit stress provides incremental predictive information beyond forward
+rates.
 
 Taken together, these findings suggest that the apparent advantages of machine
-learning in forecasting bond risk premiums depend on the information available
-at the forecast origin, on the stability of historical predictive
-relationships, and on the choice of benchmark. They underscore the value of
-transparent, reproducible, and temporally consistent research pipelines for
-evaluating the statistical and economic value of financial forecasts.
+learning in forecasting bond risk premiums depend not only on model
+flexibility, but also on the information available at the forecast origin, the
+stability of historical predictive relationships, and the choice of benchmark.
+More broadly, our results demonstrate that conclusions about the statistical
+and economic value of financial forecasts can be sensitive to seemingly minor
+implementation decisions. Transparent, reproducible, and temporally consistent
+research pipelines are therefore essential to distinguishing genuine predictive
+improvements from artifacts of empirical design.
 
+\clearpage
 \bibliographystyle{jpe}
 \bibliography{bibliography}
 
+\clearpage
 \appendix
 \section{Additional Results for the Extension}
 \label{app:extension}

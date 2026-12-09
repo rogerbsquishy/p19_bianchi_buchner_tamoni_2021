@@ -50,6 +50,9 @@ def numbers(output_dir=OUTPUT_DIR):
         out[f"MedianGapNN{name}"] = f"{gap[nn].median():.1f}"
         out[f"NRows{name}"] = f"{gap.notna().sum()}"
         out[f"NRowsWithinTol{name}"] = f"{(gap <= tol).sum()}"
+        signed = rec[f"{tag}_ours_EW"] - rec[f"{tag}_paper_EW"]  # the MAG above is unsigned; this gives the direction
+        out[f"NNRows{name}"] = f"{signed[nn].notna().sum()}"
+        out[f"NNBelowPaper{name}"] = f"{(signed[nn] < 0).sum()}"
     out["ReplicationTolerance"] = f"{tol:.0f}"
 
     hybrid = rec.set_index("model").loc["NN3L_macro_direct"]
@@ -117,6 +120,9 @@ def numbers(output_dir=OUTPUT_DIR):
     for sample, name in (("paper", "NOrigins"), ("extended", "NOriginsExt")):
         end = SAMPLES[sample]["end"]
         out[name] = f"{len(pd.period_range(oos_start, end, freq='M'))}"
+    ext_end = pd.Period(SAMPLES["extended"]["end"], freq="M")
+    out["ExtEnd"] = ym(ext_end)
+    out["ExtReturnsEnd"] = ym(ext_end + 12)  # the last origin's 12-month return is realized a year later
     out["NNMC"] = str(config("BBT_NN_NMC", cast=int))
     out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))

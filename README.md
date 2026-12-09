@@ -2,7 +2,7 @@ Bond Risk Premiums with Machine Learning: A Replication of Bianchi, Büchner, an
 ==============================================================================================
 
 FINM 32800 final project, group P19 (`p19_bianchi_buchner_tamoni_2021`):
-Lance Emry, Ivy Chan, Luke Harris, and Samuel Garcia Villar.
+Ivy Chan, Lance Emry, Samuel Garcia Villar, and Luke Harris.
 
 ## About this project
 
@@ -390,8 +390,9 @@ Test 1 ran after that.
   is again larger in stress months (+173.5 vs +37.1 pp to 2017, +143.8 vs
   +33.3 pp to 2024), and these networks do slightly *better* in stress months
   (+6.1% vs +0.6%; +5.7% vs −1.4%), as they do with VIX above 30. The
-  networks' decline in stress months above therefore comes from the macro
-  inputs. Appendix table `crisis_regime_matched_both`.
+  networks' decline in stress months above therefore appears to come from the
+  macro inputs, though the two combinations also differ in architecture (the
+  macro side includes the hybrid networks). This check was not pre-registered. Appendix table `crisis_regime_matched_both`.
 
 If the linear model's problem is that it ignores stress, telling it about
 stress should help; Test 2 checks this.

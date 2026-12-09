@@ -4,7 +4,7 @@ name = "Bond Risk Premiums with Machine Learning: A Replication of Bianchi, Büc
 id = "rogerbsquishy/p19_bianchi_buchner_tamoni_2021"
 description = "FINM 32800 final project, group P19. Replication of Bianchi, Büchner, and Tamoni (2021, RFS), Bond Risk Premiums with Machine Learning, and its corrigendum: the data panel, out-of-sample R2, economic value, variable importance, the reconciliation with the corrigendum, an update through 2024:12 including the 2022 bond drawdown, and a credit-stress extension."
 maintainer = "Samuel Garcia Villar"
-contributors = ["Lance Emry", "Ivy Chan", "Luke Harris", "Samuel Garcia Villar"]
+contributors = ["Ivy Chan", "Lance Emry", "Samuel Garcia Villar", "Luke Harris"]
 repo_url = "https://github.com/rogerbsquishy/p19_bianchi_buchner_tamoni_2021"
 os_compatibility = ["Windows", "Linux", "macOS"]
 requires_chartbook = ">=0.4.0"
