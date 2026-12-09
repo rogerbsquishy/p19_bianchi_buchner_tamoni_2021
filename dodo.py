@@ -549,6 +549,8 @@ def task_portfolio():
             "targets": [
                 OUTPUT_DIR / f"table5_cer{out}.csv",
                 OUTPUT_DIR / f"table5_cer_corrigendum{out}.csv",
+                OUTPUT_DIR / f"table5_all_diagnostics{out}.csv",
+                OUTPUT_DIR / f"table5_all_diagnostics{out}.tex",
                 OUTPUT_DIR / f"table6_sharpe{out}.csv",
             ],
             "file_dep": ["./src/portfolio.py", "./src/paper_tables.py",
@@ -615,9 +617,14 @@ OUTPUT_FILES = [
         "table2_r2oos_lookahead.tex",
         "table5_cer.csv",
         "table5_cer_lookahead.csv",
+        "table5_all_diagnostics.csv",
+        "table5_all_diagnostics.tex",
+        "table5_all_diagnostics_lookahead.csv",
+        "table5_all_diagnostics_lookahead.tex",
         "table6_sharpe.csv",
         "table6_sharpe_lookahead.csv",
         "figure_r1_sse.png",
+        "r2oos_vs_paper.csv",
         "figure5_variable_importance.png",
         "figure5_variable_importance.csv",
         "figure5_paper_comparison.csv",
@@ -685,7 +692,10 @@ def task_run_pytest():
     def run_pytest():
         import subprocess
 
-        result = subprocess.run(["pytest", f"--junitxml={test_output}"], check=False)
+        # The interpreter running doit (the uv environment under `uv run doit`)
+        result = subprocess.run(
+            [sys.executable, "-m", "pytest", f"--junitxml={test_output}"], check=False
+        )
         if result.returncode != 0:
             # Remove the XML so doit won't consider the target up-to-date
             Path(test_output).unlink(missing_ok=True)
@@ -738,13 +748,32 @@ def task_run_notebooks():
 # fmt: on
 
 
+def compile_report(tex="./reports/bbt_report.tex"):
+    """doit action: build the PDF with latexmk, or skip with a warning.
+
+    LaTeX is the one tool uv cannot install. Without it, the rest of the
+    pipeline (tables, figures, tests, notebook, site) still runs, and this
+    task runs again on the next `doit` because its PDF is missing.
+    """
+    import subprocess
+
+    latexmk = shutil.which("latexmk")
+    if latexmk is None:
+        print(
+            "WARNING: latexmk was not found, so the PDF report was not built.\n"
+            "Install a TeX distribution (MacTeX on macOS, TeX Live on Linux, "
+            "MiKTeX or TeX Live on Windows), then run: uv run doit compile_latex_docs",
+            flush=True,
+        )
+        return
+    subprocess.run([latexmk, "-pdf", "-halt-on-error", "-cd", tex], check=True)
+    subprocess.run([latexmk, "-pdf", "-halt-on-error", "-c", "-cd", tex], check=True)
+
+
 def task_compile_latex_docs():
     """Compile the replication report (reports/bbt_report.tex) to PDF"""
     return {
-        "actions": [
-            "latexmk -pdf -halt-on-error -cd ./reports/bbt_report.tex",
-            "latexmk -pdf -halt-on-error -c -cd ./reports/bbt_report.tex",
-        ],
+        "actions": [compile_report],
         "targets": ["./reports/bbt_report.pdf"],
         "file_dep": [
             "./reports/bbt_report.tex",
@@ -753,6 +782,7 @@ def task_compile_latex_docs():
             *OUTPUT_FILES,
         ],
         "clean": True,
+        "verbosity": 2,  # show the warning if LaTeX is missing
     }
 
 

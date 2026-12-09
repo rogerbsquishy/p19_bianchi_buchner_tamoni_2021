@@ -1,0 +1,58 @@
+# The project's Python environment, managed with uv (https://docs.astral.sh/uv/).
+#
+#     uv run doit        # creates .venv from uv.lock on first use, then runs everything
+#
+# uv.lock pins every package for Linux, macOS, and Windows. After changing the
+# dependencies below, run `uv lock`, commit uv.lock, and make the same change
+# in requirements.txt (the pip fallback; src/test_settings.py checks that the
+# two list the same packages).
+
+[project]
+name = "p19-bianchi-buchner-tamoni-2021"
+version = "0.1.0"
+description = "Replication of Bianchi, Buchner, and Tamoni (2021), Bond Risk Premiums with Machine Learning, and its corrigendum"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Analysis
+    "numpy>=1.26.4",
+    "pandas>=2.2.3",
+    "scipy>=1.12.0",
+    "scikit-learn>=1.5.2",
+    "statsmodels>=0.14.4",
+    "joblib",
+    "torch>=2.2",
+    # Data access and file formats
+    "requests>=2.32.3",
+    "pyarrow",
+    "openpyxl>=3.1.5",        # pandas.read_excel (Liu-Wu workbook)
+    "jinja2",                 # pandas.DataFrame.to_latex
+    "python-decouple>=3.8",   # settings.py reads .env
+    # Figures and charts
+    "matplotlib>=3.9.2",
+    "plotly>=5.24.1",
+    # Pipeline, tests, notebook, and site
+    "doit>=0.36.0",
+    "pytest>=8.3.3",
+    "ipython",
+    "jupyter",
+    "jupytext",
+    "chartbook>=0.4.0",
+]
+
+[dependency-groups]
+dev = ["ruff", "black>=24.8.0"]
+
+[tool.uv]
+# A collection of scripts run by doit, not an installable package
+package = false
+
+# CPU-only PyTorch on Linux and Windows: the default PyPI wheels there bundle
+# CUDA (several GB). macOS wheels on PyPI are already CPU-only.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

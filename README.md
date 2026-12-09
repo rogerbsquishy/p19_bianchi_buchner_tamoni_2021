@@ -10,9 +10,12 @@ Bianchi, Büchner, and Tamoni (2021, *Review of Financial Studies*), "Bond Risk
 Premiums with Machine Learning". The authors' code is in
 `ProvidedReplicationCode/`. The replication code is in `src/`.
 
+To run everything: install [uv](https://docs.astral.sh/uv/) and run
+`uv run doit` from the project root (see [Quick Start](#quick-start)).
+
 ## Replication pipeline
 
-`doit` runs everything below, in dependency order, from a clean clone:
+`uv run doit` runs everything below, in dependency order, from a clean clone:
 
 | Step | Script | Output |
 |------|--------|--------|
@@ -24,18 +27,18 @@ Premiums with Machine Learning". The authors' code is in
 | Data panel (summary tables, coverage figure) | `src/data_summary.py` | `_output/data_summary_*.csv/.tex`, `_output/data_coverage.png` |
 | Recursive out-of-sample forecasts | `src/forecast_oos.py` (models in `src/bbt_models.py`, `src/bbt_nn.py`) | `_data/oos_forecasts*/<model>.parquet` |
 | Tables 1/R1 and 2/R2 (R²OOS), Figure R1 | `src/evaluate_oos.py` | `_output/table{1,2}_r2oos*.csv/.tex`, `_output/r2oos_vs_paper*.csv`, `_output/figure_r1_sse*.png` |
-| Table 5/R3 Panel A (CER) and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
+| Table 5/R3 Panel A (CER), multivariate allocation diagnostics, and Table 6 (Sharpe ratios) | `src/portfolio.py` | `_output/table5_cer*.csv/.tex`, `_output/table5_all_diagnostics*.csv/.tex`, `_output/table6_sharpe*.csv/.tex` |
 | Figure 5 (variable importance) | `src/variable_importance.py` | `_output/figure5_variable_importance*.png/.csv` |
 | Reconciliation (original vs. corrigendum) | `src/reconciliation.py` | `_output/reconciliation_*.csv/.tex/.png` |
 | Interactive charts for the site | `src/charts.py` | `_output/*.html`, `_data/*_comparison.parquet` |
-| Unit, replication, and doc tests | `pytest` | `_output/pytest_results.xml` |
+| Unit, replication, and doc tests | `pytest` (run by `uv run doit`, or alone with `uv run pytest`) | `_output/pytest_results.xml` |
 | Tour notebook | `src/01_data_and_results_tour.ipynb.py` | `_output/01_data_and_results_tour.{ipynb,html}` |
 | Numbers quoted in the report | `src/report_numbers.py` | `_output/report_numbers.tex` |
 | LaTeX report | `reports/bbt_report.tex` | `reports/bbt_report.pdf` |
 | ChartBook site | `chartbook.toml`, `docs_src/` | `docs/` (published to GitHub Pages by CI) |
 
-Run a single step by name, e.g. `doit forecast_oos:ElasticNet_macro_fwd`, or
-list them with `doit list`. Files with a `_lookahead` suffix come from the
+Run a single step by name, e.g. `uv run doit forecast_oos:ElasticNet_macro_fwd`,
+or list them with `uv run doit list`. Files with a `_lookahead` suffix come from the
 original paper's timing (see below).
 
 ### Cached forecasts: `doit` does not retrain the networks
@@ -56,7 +59,7 @@ table and figure in a few minutes.
 - `realized_excess_returns.parquet` stores the realized returns the paper
   forecasts are tested on, so the replication tests need no download;
   `realized_excess_returns_ext.parquet` is the same for the extended sample.
-  `python src/forecast_cache.py save [--BBT_SAMPLE=extended]` refreshes them.
+  `uv run python src/forecast_cache.py save [--BBT_SAMPLE=extended]` refreshes them.
 - The cache is only used if its sample settings (`BBT_SAMPLE_START`,
   `BBT_SAMPLE_END`, `BBT_OOS_START`, `BBT_YIELD_SOURCE`, `BBT_HYPER_FREQ`)
   match the current ones. Changing any of them re-estimates the models
@@ -74,7 +77,7 @@ table and figure in a few minutes.
   BBT_RETRAIN=True doit --always-execute forecast_oos
   ```
 
-  For one model: `python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
+  For one model: `uv run python src/forecast_oos.py --models Ensem1L_net --BBT_RETRAIN=True`.
   The networks use `nMC=20`, `nAvg=5` (set in `src/settings.py`): 20
   networks are trained per model and the 5 with the lowest validation loss
   are averaged. The paper uses 100 and 10; see "Data and compute choices"
@@ -83,11 +86,11 @@ table and figure in a few minutes.
   `data_manual/forecasts/`:
 
   ```bash
-  python src/forecast_cache.py save
+  uv run python src/forecast_cache.py save
   ```
 
   ```bash
-  python src/forecast_cache.py save --BBT_NO_LOOKAHEAD=False
+  uv run python src/forecast_cache.py save --BBT_NO_LOOKAHEAD=False
   ```
 
 The cache keeps the averaged forecasts, each network's per-origin ensemble
@@ -149,7 +152,7 @@ each forecast is scored against the return realized 12 months later, so 2024-12
 is the last origin whose return is observed; the extended returns therefore
 cover holding periods through 2025-12. Select the extension with
 `--BBT_SAMPLE=extended`, e.g.
-`python src/build_bbt_dataset.py --BBT_SAMPLE=extended`.
+`uv run python src/build_bbt_dataset.py --BBT_SAMPLE=extended`.
 
 - **Separate files.** `BBT_SAMPLE_END` and the file-name suffix follow
   `BBT_SAMPLE`. Every file of the extension carries an `_ext` suffix
@@ -167,8 +170,8 @@ cover holding periods through 2025-12. Select the extension with
   mid-sample switch to GSW. `validate_data.py --BBT_SAMPLE=extended` adds two
   stop checks for this: no Liu–Wu month is missing through 2025-12, and the
   dataset was built from Liu–Wu rather than GSW.
-- **Pipeline tasks.** `doit build_bbt_dataset_ext`, `doit validate_data_ext`,
-  and `doit forecast_oos_ext`. The forecast tasks exist only while
+- **Pipeline tasks.** `uv run doit build_bbt_dataset_ext`,
+  `uv run doit validate_data_ext`, and `uv run doit forecast_oos_ext`. The forecast tasks exist only while
   `data_manual/forecasts/oos_forecasts_ext/manifest.json` exists, so a plain
   `doit` can never start a multi-day retrain. The extension's forecasts were
   trained on the cluster (see `slurm/README.md`).
@@ -184,7 +187,7 @@ cover holding periods through 2025-12. Select the extension with
   `ANALYSIS_SETTINGS` in `src/settings.py`. They change what is computed, so
   they are **never read from `.env`**: the pipeline stops with an error if one
   is set there. Pass one on the command line for a one-off run
-  (`python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False`); change it for the
+  (`uv run python src/forecast_oos.py --BBT_NO_LOOKAHEAD=False`); change it for the
   project by editing `settings.py` and committing.
 - **`.env`** holds only machine facts and switches that do not change the
   results: `DATA_DIR`, `OUTPUT_DIR`, `WRDS_USERNAME`, `BBT_RETRAIN`,
@@ -213,10 +216,18 @@ Results are in `_output/validation_checks.csv/.tex` and
 
 ## Tests
 
-`pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
+`uv run pytest` runs on every push and pull request (`.github/workflows/python_tests.yml`)
 and as the `run_pytest` doit task. `pytest.ini` adds `--doctest-modules`, so
-both run the same tests, doctests included. No test needs network access or a
-built `_data/` folder.
+both run the same tests, doctests included. No test needs network access.
+
+Eight tests check the credit-stress extension against the real data, so they
+need the `_data/` folder that `doit` builds. On a fresh clone, or in CI, plain
+`uv run pytest` skips them (168 passed, 8 skipped, 51 xfailed); inside
+`uv run doit` the data exist and all of them run. They are five tests in
+`src/test_crisis_measure.py` (the flag built from the downloaded FRED series),
+two in `src/test_crisis_regimes.py` (Test 1's samples line up with the flag),
+and one in `src/test_stress_regression.py` (Test 2's stress forecasts share
+their null model's origins).
 
 - `src/test_bbt_replication.py`: unit tests of the dataset, models, timing,
   evaluation, portfolios, and the forecast cache on synthetic data.
@@ -238,8 +249,19 @@ built `_data/` folder.
   - `test_committed_cache_matches_settings` fails if the committed forecasts
     were made with other sample settings than `settings.py`, so the row tests
     cannot all skip and pass vacuously. Refresh the cache with
-    `python src/forecast_cache.py save` after retraining.
-- `src/test_settings.py`: analysis settings cannot come from `.env`.
+    `uv run python src/forecast_cache.py save` after retraining.
+- `src/test_settings.py`: analysis settings cannot come from `.env`, and
+  `requirements.txt` lists the same packages as `pyproject.toml`.
+- `src/test_timing_rule.py`: the corrigendum timing rule holds everywhere it
+  is used. For every model family, including the stress-adjusted regressions
+  of the extension, returns not yet realized at an origin never change its
+  forecast. The portfolio covariance uses only realized errors, and every
+  committed forecast set (paper sample, original timing, and extension) is on
+  `forecast_schedule()`'s origins with the timing its manifest records.
+- `src/test_extension.py`, `src/test_crisis_measure.py`,
+  `src/test_crisis_regimes.py`, `src/test_stress_regression.py`, and
+  `src/test_variable_importance.py`: the extended sample, the credit-stress
+  extension, and Figure 5.
 
 ## Extension
 
@@ -406,6 +428,9 @@ the corrigendum describes.
      shortfall appears only when the 11 most recent, not-yet-realized returns
      leave the training window. Our guess is that those returns are what kept
      the short-maturity forecasts from overfitting. We have not tested this.
+
+   The explanation is also in the report ("Reconciliation with the
+   Corrigendum") and in section 3 of the tour notebook.
 2. **Ridge with macro data** (Table 2): no penalty grid matches both papers;
    see `RidgeModel` in `src/bbt_models.py`.
 3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
@@ -418,7 +443,26 @@ the corrigendum describes.
 4. **PLS with 8 components** under the look-ahead timing (gap 39 pp).
 5. **Table 5:** the univariate CERs are close (e.g. group-ensemble network,
    10-year bond, original timing: 4.16% vs. 4.19%), but the multivariate
-   ("All") CERs are well below the paper under both timings.
+   ("All") CERs are well below the paper under both timings. We explain this
+   rather than close it (`table5_all_diagnostics.csv`, from
+   `allocation_diagnostics()` in `src/portfolio.py`):
+   - Forecast errors at adjacent maturities have a correlation of about 0.98,
+     so the six-maturity covariance estimate is nearly singular (median
+     condition number 20,000-70,000).
+   - The optimal weights turn small differences between neighbouring
+     forecasts into large long-short positions, and 95-98% of them hit the
+     [-1, 2] bounds, for the historical-mean investor as well as the models.
+   - The CER then depends on details the paper does not fully specify (how
+     the covariance window starts, how the exponential weights are scaled).
+     Removing the bounds or the covariances between maturities moves our
+     multivariate CERs by up to 9 pp (20 pp under the original timing) and
+     reorders the models. We treat the 10-year column as the replicated
+     result.
+   - We did not compute Table 5 Panel B (power utility). Its solution is in
+     the paper's Internet Appendix D.1, which we do not have.
+
+   The explanation is in the report ("Economic Value") and in section 4 of
+   the tour notebook.
 6. **Figure 5:** housing, labor, and interest rates dominate; the paper finds
    prices and money/credit important at all maturities. Checked with fixed
    rules (`figure5_paper_comparison.csv`), our group ranking agrees with none
@@ -460,7 +504,7 @@ papers' text and tables.
 |---|---|---|
 | "Fwd rates direct": the CP factor or the raw forward rates? | The raw forward rates. | In `ModelComparison_Rolling.py` the exogenous input of both networks is `Xexog`, "Forward Rates, TxN, N is number of forward rates", fed unchanged into the merge layer. The penalized regressions keep both versions as separate Table 2 rows ("using CP factor", "using fwd rates directly"). |
 | Group-ensemble architectures: original (3, 2, 1) vs. R2 | Group branches as in each table's row label: (1), (2, 1), and (3, 2, 1). The forward-rate subnetwork follows the timing setting: original 1/2/3 layers of 3 nodes, corrigendum 2 layers of 3 nodes. | The authors' code has only the 1-layer ensemble (`archi = [1]`), so the deeper architectures cannot be checked against it. R2 has no 3-layer ensemble row, so `Ensem3L_net` is compared with the original Table 2 only. |
-| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11, as recorded in #7), outside the default model list. Still to check against the original paper: whether the row uses lags 0–11, which would include the current forward rates. If so, change `lags=range(1, 12)` to `range(0, 12)` in `NN_EXTRA_SPECS`. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
+| Original Table 1 lagged-input network | Built as `NN1L7lag_fwd` (1 layer of 7 nodes, forward rates at lags 1 to 11, as recorded in #7), outside the default model list. Still to check against the original paper: whether the row uses lags 0–11, which would include the current forward rates. If so, change `lags=range(1, 12)` to `range(0, 12)` in `NN_EXTRA_SPECS`. | The corrigendum drops the row, so it is not trained by `doit`, not in the combinations, and not in `paper_tables.py` (its published values were not transcribed). Run it with `uv run python src/forecast_oos.py --models NN1L7lag_fwd --BBT_NO_LOOKAHEAD=False`. One run with `nMC=20` under the original timing gave R²OOS of −0.5, 0.4, −0.3, 5.2, 5.2, and 10.4% (2- to 10-year), below the 7-node network on current forward rates (−2.8 to 14.9%). Those forecasts are not committed. |
 | Timing rule | Train only on targets realized by the forecast origin. | Corrigendum; see "Timing" above and `forecast_schedule()` in `src/forecast_oos.py`. |
 
 ### Reference: cost of a retrain at the paper's ensemble size
@@ -495,7 +539,7 @@ need editing first: `slurm/forecast_one_model.sh` hard-codes
 `--BBT_SAMPLE=extended --BBT_NN_NMC=20 --BBT_NN_NAVG=5`. Change those flags
 (and drop `--BBT_SAMPLE=extended` for the paper sample, adding
 `--BBT_NO_LOOKAHEAD=False` for the original timing). Then refresh the cache
-(`python src/forecast_cache.py save`, for each timing) and remove the
+(`uv run python src/forecast_cache.py save`, for each timing) and remove the
 `_NN_SMALL` misses in `src/test_replication_vs_paper.py` that pass.
 
 Settled by the team: `ProvidedReplicationCode/` may stay in the public
@@ -504,54 +548,67 @@ FRED-MD vintage (#22).
 
 ## Quick Start
 
-You need a LaTeX distribution with `latexmk` on your path (TeX Live or
-MacTeX; [Windows](https://tug.org/texlive/windows.html#install),
-[macOS](https://tug.org/mactex/mactex-download.html)).
+The project runs with [uv](https://docs.astral.sh/uv/), which installs
+Python 3.12 and the exact package versions in `uv.lock`, the same on macOS,
+Linux, and Windows.
 
-Create the environment with conda (or mamba):
+1. Install uv once:
 
-```bash
-conda env create -f environment.yml
-conda activate p19_bianchi_buchner_tamoni_2021
-```
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
 
-or with pip in a virtual environment:
+   On Windows (PowerShell):
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+2. From the project root, run the whole pipeline:
+
+   ```bash
+   uv run doit
+   ```
+
+The first run creates `.venv/` (a few minutes, mostly PyTorch), downloads the
+data, and builds every table, figure, the notebook, the report, and the site.
+The neural networks are restored from the committed forecast cache, not
+retrained. A second `uv run doit` does nothing unless an input changed, and
+`uv run doit clean` removes the generated files.
+
+- **Internet access** is needed for the downloads: Liu–Wu yields (Google
+  Drive), GSW yields (Federal Reserve), and FRED series.
+- **LaTeX** is the one tool uv cannot install. The PDF report needs a TeX
+  distribution with `latexmk` on your path (TeX Live or MacTeX;
+  [Windows](https://tug.org/texlive/windows.html#install),
+  [macOS](https://tug.org/mactex/mactex-download.html)). Without one,
+  `uv run doit` builds everything else and prints a warning instead of the
+  PDF; after installing LaTeX, run `uv run doit compile_latex_docs`.
+- **`.env`** is optional: copy `.env.example` to `.env` to change the data
+  folders or other machine settings. Nothing in it is required.
+
+Without uv, `requirements.txt` lists the same packages for pip (Python 3.12 or
+newer), with lower bounds instead of the locked versions:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-or with [uv](https://docs.astral.sh/uv/) (uses Python 3.12 or newer, like
-`environment.yml`):
-
-```bash
-uv venv --python 3.12
-uv pip install -r requirements.txt
-uv run doit
-```
-
-`uv.toml` lets uv take packages from both PyPI and the PyTorch CPU index, as
-pip does; without it the install stops on `requests`.
-
-Optionally copy `.env.example` to `.env` (nothing in it is required). Then run
-the whole pipeline from the project root:
-
-```bash
 doit
 ```
-
-A second `doit` does nothing unless an input changed. `doit clean` removes
-generated files.
 
 ### Other commands
 
 ```bash
-pytest --doctest-modules src     # unit, replication, and doc tests
-chartbook docs build -f          # rebuild the site into docs/
-ruff check . && ruff format .    # lint and format
+uv run doit list                 # every pipeline step
+uv run pytest                    # unit, replication, and doc tests
+uv run chartbook docs build -f   # rebuild the site into docs/
+uv run ruff check . && uv run ruff format .   # lint and format
 ```
+
+After changing the dependencies in `pyproject.toml`, run `uv lock`, commit
+`uv.lock`, and make the same change in `requirements.txt` (a test checks that
+the two list the same packages).
 
 ### Directory structure
 

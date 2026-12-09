@@ -86,3 +86,25 @@ def test_sample_settings_must_not_come_from_environment(monkeypatch, name):
     monkeypatch.setenv(name, "extended")
     with pytest.raises(ValueError, match="must not be set in .env"):
         config(name)
+
+
+def test_requirements_txt_lists_the_pyproject_packages():
+    """requirements.txt (the pip fallback) and pyproject.toml (uv) agree."""
+    import re
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())
+
+    def name(requirement):
+        return re.split(r"[<>=!~;\[ ]", requirement.strip(), maxsplit=1)[0].lower()
+
+    expected = {name(r) for r in project["project"]["dependencies"]}
+    expected |= {name(r) for r in project["dependency-groups"]["dev"]}
+    listed = {
+        name(line)
+        for line in (root / "requirements.txt").read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith(("#", "-"))
+    }
+    assert listed == expected

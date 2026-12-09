@@ -26,10 +26,11 @@ import pandas as pd
 from build_bbt_dataset import SAMPLE_END, SAMPLE_START, YIELD_SOURCE
 from forecast_oos import OOS_START
 from fred_md_metadata import GROUP_NAMES
-from settings import config
+from settings import SAMPLES, config
 
 DATA_DIR = Path(config("DATA_DIR"))
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
+EXTENDED_END = SAMPLES["extended"]["end"]  # marked on the coverage figure
 
 # Paper, footnote 8: 128 predictors, 124 in eight groups (16 + 31 + 10 + 10 +
 # 14 + 22 + 16 + 5) and four left unclassified
@@ -83,11 +84,24 @@ def macro_summary(data):
     return tab
 
 
-def plot_coverage(raw_macro, info, yields, path):
+def plot_coverage(raw_macro, info, yields, path, n_kept=None):
+    """Monthly availability of the yield curve and of every macro series.
+
+    Observed months are light grey and missing months dark red, so the gaps
+    stand out. Lines mark the paper sample, the out-of-sample start, and the
+    end of the extended sample. ``n_kept`` is the number of series left after
+    the balanced-panel filter, shown in the title next to the raw count.
+    """
     import matplotlib
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+
+    missing_color, observed_color = "#a50f15", "#e3e3e3"
+    cmap = ListedColormap([missing_color, observed_color])  # 0 = missing, 1 = observed
 
     info = info.dropna(subset=["group"]).sort_values("group")
     cols = [c for c in info.index if c in raw_macro.columns]
@@ -101,16 +115,22 @@ def plot_coverage(raw_macro, info, yields, path):
         2, 1, figsize=(12, 9), gridspec_kw={"height_ratios": [1, 12]}, sharex=True
     )
     x = matplotlib.dates.date2num(avail.index.to_pydatetime())
-    extent = [x[0], x[-1], 0, 1]
     ax0.imshow(
-        y_avail[None, :], aspect="auto", cmap="Greys", extent=extent, vmin=0, vmax=1
+        y_avail[None, :],
+        aspect="auto",
+        cmap=cmap,
+        interpolation="nearest",
+        extent=[x[0], x[-1], 0, 1],
+        vmin=0,
+        vmax=1,
     )
     ax0.set_yticks([])
-    ax0.set_title(f"Yield curve ({YIELD_SOURCE}): 1- to 10-year yields available")
+    source = {"liu_wu": "Liu-Wu", "gsw": "GSW"}.get(YIELD_SOURCE, YIELD_SOURCE)
+    ax0.set_title(f"Yield curve ({source}): 1- to 10-year yields", fontsize=11)
     ax1.imshow(
         avail.T.to_numpy(),
         aspect="auto",
-        cmap="Greys",
+        cmap=cmap,
         interpolation="nearest",
         extent=[x[0], x[-1], len(cols), 0],
         vmin=0,
@@ -120,27 +140,53 @@ def plot_coverage(raw_macro, info, yields, path):
     ticks, labels = [], []
     for g in np.unique(grp):
         pos = np.flatnonzero(grp == g)
-        ax1.axhline(pos[-1] + 1, color="tab:red", linewidth=0.5)
+        if pos[-1] + 1 < len(cols):
+            ax1.axhline(pos[-1] + 1, color="black", linewidth=0.8)
         ticks.append(pos.mean() + 0.5)
         labels.append(f"{GROUP_NAMES[g]} ({len(pos)})")
     ax1.set_yticks(ticks)
-    ax1.set_yticklabels(labels, fontsize=8)
-    ax1.set_title(
-        f"Macro panel availability, {len(cols)} series by McCracken-Ng group "
-        "(black = observed; dashed = sample, solid = OOS start)"
-    )
+    ax1.set_yticklabels(labels, fontsize=9)
+    kept = "" if n_kept is None else f", {n_kept} kept after the balanced-panel filter"
+    ax1.set_title(f"Macro series by McCracken-Ng group: {len(cols)} series{kept}", fontsize=11)
+
+    markers = [
+        (SAMPLE_START, "--", f"Paper sample ({ym(SAMPLE_START)} to {ym(SAMPLE_END)})"),
+        (SAMPLE_END, "--", None),
+        (OOS_START, "-", f"Out-of-sample start ({ym(OOS_START)})"),
+        (EXTENDED_END, ":", f"Extended sample end ({ym(EXTENDED_END)})"),
+    ]
     for ax in (ax0, ax1):
-        for d, style in ((SAMPLE_START, "--"), (OOS_START, "-"), (SAMPLE_END, "--")):
+        for d, style, _ in markers:
             ax.axvline(
                 matplotlib.dates.date2num(pd.Period(d, "M").to_timestamp()),
                 color="tab:blue",
                 linestyle=style,
-                linewidth=1,
+                linewidth=1.2,
             )
     ax1.xaxis_date()
-    fig.tight_layout()
+
+    handles = [
+        Patch(facecolor=observed_color, edgecolor="grey", label="Observed"),
+        Patch(facecolor=missing_color, label="Missing"),
+        *(
+            Line2D([], [], color="tab:blue", linestyle=style, linewidth=1.2, label=label)
+            for _, style, label in markers
+            if label
+        ),
+    ]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), fontsize=9, frameon=False)
+    fig.tight_layout(rect=(0, 0.04, 1, 1))
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def ym(s):
+    """``"2017-12"`` -> ``"2017:12"`` (the paper's date style).
+
+    >>> ym("2017-12")
+    '2017:12'
+    """
+    return str(s).replace("-", ":")
 
 
 def main():
@@ -163,7 +209,9 @@ def main():
     t2 = macro_summary(data)
     t2.to_csv(OUTPUT_DIR / "data_summary_macro.csv")
     (OUTPUT_DIR / "data_summary_macro.tex").write_text(t2.to_latex())
-    plot_coverage(raw, info, yields, OUTPUT_DIR / "data_coverage.png")
+    plot_coverage(
+        raw, info, yields, OUTPUT_DIR / "data_coverage.png", n_kept=data["macro"].shape[1]
+    )
 
     print(
         f"Sample {SAMPLE_START} to {SAMPLE_END}, yields: {YIELD_SOURCE}, "

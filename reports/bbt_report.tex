@@ -189,6 +189,38 @@ corrigendum timing and in ridge regressions with macro data.}
 \adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/reconciliation_r2oos.tex}}
 \end{table}
 
+\paragraph{Why the networks fall short under the corrigendum timing.}
+The networks are the rows that miss under the corrigendum timing: the
+\NNFwdNModels{} yields-only networks are on average \NNFwdMAG{} pp from
+Table R1 over the six maturities, and the macro networks \NNMacroMAG{} pp from
+Table R2. We explain this gap rather than close it, because we train
+\NNMC{} networks per model instead of the paper's 100 and did not retrain at
+the paper's size. The cached forecasts show four things.
+\begin{itemize}
+\item \textbf{The shortfall is systematic, not noise.} All
+\NNFwdNShortTwo{} of the \NNFwdNModels{} yields-only networks fall below R1
+at the 2-year maturity, by \NNFwdShortTwoLow{} to \NNFwdShortTwoHigh{} pp,
+and the gap shrinks with maturity to an average of \NNFwdGapTenMean{} pp at
+10 years. Seed noise at our ensemble size moves a row by a few pp in either
+direction; it cannot produce a shortfall that every network shares at every
+short maturity.
+\item \textbf{The macro panel is not the main cause.} The yields-only
+networks use no macro data and still miss. The rebuilt panel may add to the
+larger gaps of the macro networks.
+\item \textbf{The timing correction is where the gap appears.} With the
+original training window, the same code and data match the original paper
+(median network gap \MedianGapNNOrig{} pp). The shortfall appears only when
+the 11 most recent, not-yet-realized returns leave the training window, which
+suggests that those returns kept the short-maturity forecasts from
+overfitting. We have not tested this directly.
+\item \textbf{The leading candidate is the units of the targets.} With a
+fixed L1/L2 penalty grid, the units of the returns set how strongly the
+penalty bites, and the authors' code does not show which units they used.
+Training on decimal rather than percent returns
+(\texttt{BBT\_NN\_TARGET\_SCALE}) brought the yields-only networks close to
+R1 but made the hybrid networks much worse, so percent remains the default.
+\end{itemize}
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/reconciliation_scatter.png}
@@ -229,8 +261,54 @@ the corrigendum timing the same network gives \EnsemCERTenOursCorr\%.}
 \centering\small
 \caption{Annualized CER gains (\%), corrigendum timing. Gains from macro
 information are smaller than under the original timing, and the multivariate
-(``All'') allocations are well below the published values.}
+(``All'') allocations are well below the published values
+(Table~\ref{tab:alldiag}).}
 \resizebox{\textwidth}{!}{\input{\outdir/table5_cer.tex}}
+\end{table}
+
+\paragraph{Why the multivariate column differs from the paper.}
+Our 10-year CERs are close to Table 5, but our multivariate (``All'') CERs
+are between $\AllCEROursLowCorr$ and $\AllCEROursHighCorr$\% under the
+corrigendum timing and between $\AllCEROursLowOrig$ and
+$\AllCEROursHighOrig$\% under the original timing, against
+\AllCERPaperLow{} to \AllCERPaperHigh\% in the paper.
+Table~\ref{tab:alldiag} shows why this column is fragile.
+\begin{itemize}
+\item \textbf{The covariance estimate is nearly singular.} Forecast errors at
+adjacent maturities have an average correlation of at least \AllErrCorrCorr{}, so the
+median condition number of the six-maturity covariance estimate is between
+\AllCondLowCorr{} and \AllCondHighCorr{}.
+\item \textbf{Almost every weight sits at a bound.} $\Sigma^{-1}\widehat{xr}$
+turns small differences between the forecasts at neighbouring maturities into
+large long--short positions. \AllBoundsLowCorr{} to \AllBoundsHighCorr\% of
+the multivariate weights hit the $[-1,2]$ bounds, for the EH investor as well
+as the models; for the 10-year bond alone the share is
+\TenBoundsNNMacroCorr\% for the group-ensemble network. The multivariate
+allocation is in effect a choice of which bound each weight hits.
+\item \textbf{The CER then depends on details the paper does not fully
+specify,} such as how the covariance window starts before a model has its own
+out-of-sample errors and how the exponential weights are scaled. Removing the
+bounds, or setting the covariances between maturities to zero, moves our
+multivariate CERs by up to \AllVariantMoveCorr{} pp (\AllVariantMoveOrig{} pp
+under the original timing) and reorders the models.
+\end{itemize}
+We therefore treat the 10-year column as the replicated result and the
+multivariate column as not replicated. We did not compute Panel B (power
+utility): its solution is in the paper's Internet Appendix D.1, which we do
+not have, and with the weights at their bounds it would have the same
+problem.
+
+\begin{table}[H]
+\centering\small
+\caption{Multivariate allocation diagnostics, corrigendum timing: the share of
+weights at the $[-1,2]$ bounds in the 10-year and the multivariate
+allocation, the median condition number of the multivariate covariance
+estimate, the mean error correlation between adjacent maturities, and the
+multivariate CER under the paper's rule, without the bounds, and with a
+diagonal covariance (each variant applied to the model and the EH investor
+alike).}
+\label{tab:alldiag}
+\resizebox{\textwidth}{!}{\input{\outdir/table5_all_diagnostics.tex}}
 \end{table}
 
 \begin{table}[H]
