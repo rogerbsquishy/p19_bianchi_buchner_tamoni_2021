@@ -38,6 +38,7 @@ from settings import config
 
 N = report_numbers()
 liu_wu_end = load_liu_wu(Path(config("DATA_DIR"))).index[-1]
+D_WINDOW = f"{N['ExtPostStart']}\u2013{N['ExtLastOrigin']}"  # window D
 
 # %% [markdown]
 # ## 1. Why the extended sample ends in 2024:12
@@ -72,10 +73,10 @@ md(
 # |---|---|---|
 # | A | Replication, 1989:01-2017:12 | the forecasts behind Deliverable 2 |
 # | B | Extended, 1989:01-2024:12 | the full extended sample |
-# | C | Extended forecasts, cut to A's months | like-for-like with A: the extension drops `MZMSL` and retrains the networks with new seeds |
+# | C | Extended forecasts, cut to A's months | like-for-like with A (one series fewer, new network seeds) |
 # | D | Post-publication, 2018:01-2024:12 | months the paper never saw |
 # | E | B without the 2020 origins | a diagnostic chosen after seeing B, not a pre-specified test |
-# | F | 2022 drawdown: origins whose 12-month return includes a month of 2022 | section 5 below |
+# | F | 2022 drawdown: origins whose 12-month return includes 2022 | section 5 below |
 #
 # For each table and window: how many models beat the historical mean, how
 # many significantly (Clark-West $p < 0.10$), the rank correlation with
@@ -178,9 +179,10 @@ md(
     f"but **{N['DDSSEShareTenPct']}% of the historical mean's squared 10-year "
     f"forecast errors** ({N['DDSSEShareEWPct']}% for the equal-weighted "
     "portfolio).\n\n"
-    f"**No model foresaw the drawdown.** The historical mean forecasts a 10-year "
-    f"excess return of {N['DDBenchTen']}% on average in window F, and only "
-    f"{N['DDOneNegMean']} of the {N['DDOneModels']} forward-rate models and "
+    f"**Almost no model foresaw the drawdown.** The historical mean forecasts a "
+    f"10-year excess return of {N['DDBenchTen']}% on average in window F, and only "
+    f"{N['DDOneNegMean']} of the {N['DDOneModels']} forward-rate models "
+    f"({N['DDOneNegMeanModels']}) and "
     f"{N['DDTwoNegMean']} of the {N['DDTwoModels']} macro models forecast a "
     f"negative average. The network combinations forecast {N['DDNNFwdMeanTen']}% "
     f"(forward rates) and {N['DDNNMacroMeanTen']}% (with macro variables), the "
@@ -192,11 +194,11 @@ md(
     f"**{N['DDOnePositiveF']} of the {N['DDOneModels']}** rows of Table R1 and "
     f"**{N['DDTwoPositiveF']} of the {N['DDTwoModels']}** rows of Table R2 have a "
     f"positive EW $R^2_{{OOS}}$ in window F, against {N['DDOnePositiveD']} and "
-    f"{N['DDTwoPositiveD']} over 2018:01-2024:12. The best are "
+    f"{N['DDTwoPositiveD']} over {D_WINDOW}. The best are "
     f"{N['DDOneBest']} in Table R1 ({N['DDOneBestEW']}%) and {N['DDTwoBest']} in "
     f"Table R2 ({N['DDTwoBestEW']}%). The network combination with macro "
     f"variables has an EW $R^2_{{OOS}}$ of {N['DDNNMacroEW']}% in window F against "
-    f"{N['DDNNMacroEWD']}% over 2018-2024, and its 10-year CER gain is "
+    f"{N['DDNNMacroEWD']}% over {D_WINDOW}, and its 10-year CER gain is "
     f"{N['DDCERNNMacroF']}% against {N['DDCERNNMacroD']}%, because an investor who "
     "expects a lower return holds less of the bond as it falls. With "
     f"{N['DDOrigins']} overlapping annual returns these are descriptive "
@@ -216,7 +218,7 @@ figure("drawdown_2022.png")
 dd = read("drawdown_2022_r2oos.csv").set_index(["table", "label"])
 dd[["EW_D", "EW_F", "xr10_F", "mean_forecast_xr10_F"]].rename(
     columns={
-        "EW_D": "EW R2OOS 2018-2024",
+        "EW_D": f"EW R2OOS {D_WINDOW}",
         "EW_F": "EW R2OOS drawdown",
         "xr10_F": "10-year R2OOS drawdown",
         "mean_forecast_xr10_F": "mean 10-year forecast drawdown",
@@ -224,7 +226,8 @@ dd[["EW_D", "EW_F", "xr10_F", "mean_forecast_xr10_F"]].rename(
 ).round(1)
 
 # %% [markdown]
-# 10-year CER gains (percent) over 2018-2024 (D) and in the drawdown (F):
+# 10-year CER gains (percent) in the post-publication window (D) and in the
+# drawdown (F):
 
 # %%
 cer = read("drawdown_2022_cer.csv")

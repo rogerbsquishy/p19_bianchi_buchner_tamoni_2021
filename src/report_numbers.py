@@ -322,6 +322,8 @@ def drawdown_numbers(output_dir=OUTPUT_DIR):
         for w in ("D", "F"):
             out[f"DD{tag}Positive{w}"] = f"{int(num(f'positive {table} {w}'))}"
         out[f"DD{tag}NegMean"] = f"{int(num(f'negative mean forecast xr10 {table} F'))}"
+        models = facts.get(f"negative mean forecast xr10 {table} F models")
+        out[f"DD{tag}NegMeanModels"] = "" if pd.isna(models) else str(models)
         out[f"DD{tag}BelowBench"] = f"{int(num(f'below benchmark mean forecast xr10 {table} F'))}"
         out[f"DD{tag}BetterThanD"] = f"{int(num(f'EW F above D {table}'))}"
         out[f"DD{tag}Best"] = str(facts[f"best {table} F"])

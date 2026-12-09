@@ -587,10 +587,11 @@ $\DDWorstMean$\%) and largely overlaps window F. The window holds
 mean's squared 10-year forecast errors (\DDSSEShareEWPct\% for the
 equal-weighted portfolio).
 
-No model foresaw the drawdown. The historical mean forecasts a 10-year excess
-return of $\DDBenchTen$\% on average in window F, and only \DDOneNegMean{} of
-the \DDOneModels{} forward-rate models and \DDTwoNegMean{} of the
-\DDTwoModels{} macro models forecast a negative average. The network
+Almost no model foresaw the drawdown. The historical mean forecasts a 10-year
+excess return of $\DDBenchTen$\% on average in window F, and only
+\DDOneNegMean{} of the \DDOneModels{} forward-rate models (\DDOneNegMeanModels)
+and \DDTwoNegMean{} of the \DDTwoModels{} macro models forecast a negative
+average. The network
 combinations forecast $\DDNNFwdMeanTen$\% (forward rates) and
 $\DDNNMacroMeanTen$\% (with macro variables), the Cochrane--Piazzesi
 regression $\DDCPMeanTen$\%. But most models forecast a lower return than the
@@ -600,14 +601,15 @@ better in the drawdown than over the post-publication period as a whole
 (Table~\ref{tab:drawdown}): \DDOnePositiveF{} of the \DDOneModels{} rows of
 Table~R1 and \DDTwoPositiveF{} of the \DDTwoModels{} rows of Table~R2 have a
 positive EW $R^2_{OOS}$ in window F, against \DDOnePositiveD{} and
-\DDTwoPositiveD{} over 2018:01--2024:12, and \DDOneBetterThanD{} and
-\DDTwoBetterThanD{} rows score higher in window F than over 2018--2024. The
+\DDTwoPositiveD{} over \ExtPostStart{}--\ExtLastOrigin{}, and \DDOneBetterThanD{} and
+\DDTwoBetterThanD{} rows score higher in window F than over
+\ExtPostStart{}--\ExtLastOrigin{}. The
 best are \DDOneBest{} in Table~R1 ($\DDOneBestEW$\%) and \DDTwoBest{} in
 Table~R2 ($\DDTwoBestEW$\%). The network combination with macro variables has an EW
 $R^2_{OOS}$ of $\DDNNMacroEW$\% in window F against $\DDNNMacroEWD$\% over
-2018--2024. The same holds for economic value: the 10-year CER gain of that
+\ExtPostStart{}--\ExtLastOrigin{}. The same holds for economic value: the 10-year CER gain of that
 combination is $\DDCERNNMacroF$\% in window F against $\DDCERNNMacroD$\% over
-2018--2024 (Table~\ref{tab:drawdown-cer}), because an investor who expects a
+\ExtPostStart{}--\ExtLastOrigin{} (Table~\ref{tab:drawdown-cer}), because an investor who expects a
 lower return holds less of the bond as it falls. With \DDOrigins{} overlapping
 annual returns these are descriptive statistics, not tests. The drawdown is
 hard in absolute terms, but it is not where the models lose to the
@@ -624,8 +626,8 @@ corrigendum timing. The shaded band is window F (\DDStart--\DDEnd).}
 
 \begin{table}[H]
 \centering\small
-\caption{The 2022 bond drawdown: EW $R^2_{OOS}$ (\%) over 2018:01--2024:12
-and in window F, the 10-year $R^2_{OOS}$ in window F, and the mean 10-year
+\caption{The 2022 bond drawdown: EW $R^2_{OOS}$ (\%) over
+\ExtPostStart{}--\ExtLastOrigin{} and in window F, the 10-year $R^2_{OOS}$ in window F, and the mean 10-year
 forecast (\%) in window F, every row of Tables R1 and R2. The realized
 10-year excess return averages $\DDRealTen$\% in window F.}
 \label{tab:drawdown}
@@ -635,7 +637,7 @@ forecast (\%) in window F, every row of Tables R1 and R2. The realized
 \begin{table}[H]
 \centering\small
 \caption{The 2022 bond drawdown: annualized 10-year CER gains (\%) over
-2018:01--2024:12 and in window F, corrigendum timing (Table R3 rows).}
+\ExtPostStart{}--\ExtLastOrigin{} and in window F, corrigendum timing (Table R3 rows).}
 \label{tab:drawdown-cer}
 \input{\outdir/drawdown_2022_cer.tex}
 \end{table}

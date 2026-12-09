@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from compare_samples import (
+    EXT_END,
     POST_START,
     TABLES,
     _starred,
@@ -53,11 +54,12 @@ OUTPUT_DIR = Path(config("OUTPUT_DIR"))
 
 DRAWDOWN = ("2021-01", "2022-11")  # window F
 REFERENCE = (str(POST_START), None)  # window D, post-publication
+REFERENCE_LABEL = f"{POST_START:%Y:%m}--{EXT_END:%Y:%m}"  # LaTeX en dash
 WINDOWS = {"D": REFERENCE, "F": DRAWDOWN}
 
 # Models drawn in the figure: the benchmark, the Cochrane-Piazzesi regression
-# on all ten forward rates, the two network combinations of Figure R1, and the
-# best Table R2 model of window D.
+# on all ten forward rates, the two network combinations of Figure R1, and
+# extreme trees with macro variables, a tree model for comparison.
 FIGURE_MODELS = {
     "Historical mean": BENCHMARK,
     "Cochrane-Piazzesi (PCA, 10 of 10)": "PCA10_fwd",
@@ -165,6 +167,9 @@ def summary(ranked, forecasts, realized, origins):
             out[f"positive {tag} {w}"] = int((block[f"EW_{w}"] > 0).sum())
         mean_f = block["mean_forecast_xr10_F"]
         out[f"negative mean forecast xr10 {tag} F"] = int((mean_f < 0).sum())
+        out[f"negative mean forecast xr10 {tag} F models"] = "; ".join(
+            f"{block.loc[m, 'label']}, {mean_f[m]:+.1f}% on average" for m in mean_f.index[mean_f < 0]
+        )
         out[f"below benchmark mean forecast xr10 {tag} F"] = int(
             (mean_f < out["benchmark mean xr10 F"]).sum()
         )
@@ -177,10 +182,12 @@ def summary(ranked, forecasts, realized, origins):
 
 def r2_latex(ranked):
     """LaTeX tabular for ``r2_frame()``."""
+    window_f = f"2022 drawdown, origins {_ym(DRAWDOWN[0])}--{_ym(DRAWDOWN[1])}"
+    header = rf" & \multicolumn{{1}}{{c}}{{{REFERENCE_LABEL}}} & \multicolumn{{3}}{{c}}{{{window_f}}} \\"
     lines = [
         r"\begin{tabular}{lrrrr}",
         r"\toprule",
-        rf" & \multicolumn{{1}}{{c}}{{2018:01--2024:12}} & \multicolumn{{3}}{{c}}{{2022 drawdown, origins {_ym(DRAWDOWN[0])}--{_ym(DRAWDOWN[1])}}} \\",
+        header,
         r"\cmidrule(lr){2-2}\cmidrule(lr){3-5}",
         r"Model & EW $R^2_{OOS}$ & EW $R^2_{OOS}$ & 10-year $R^2_{OOS}$ & Mean 10-year forecast \\",
         r"\midrule",
@@ -213,7 +220,7 @@ def cer_latex(cer):
         r"\toprule",
         r" & \multicolumn{2}{c}{Forward rates} & \multicolumn{2}{c}{Fwd rates + macro} \\",
         r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}",
-        r"Model & 2018--2024 & 2022 drawdown & 2018--2024 & 2022 drawdown \\",
+        rf"Model & {REFERENCE_LABEL} & 2022 drawdown & {REFERENCE_LABEL} & 2022 drawdown \\",
         r"\midrule",
     ]
     for label, r in wide.iterrows():
