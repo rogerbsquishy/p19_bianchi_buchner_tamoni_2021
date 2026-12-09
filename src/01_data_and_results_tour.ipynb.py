@@ -63,8 +63,15 @@ fig.tight_layout()
 # %%
 display(pd.read_csv(OUTPUT_DIR / "data_summary_macro.csv", index_col=0))
 
+# %% [markdown]
+# Monthly availability of the yield curve and of every macro series before
+# the balanced-panel filter: grey months are observed, dark red ones missing.
+# Most consumption, orders, and inventories series start only in the early
+# 1990s, so the filter drops them; the short gaps at the right edge are the
+# latest months, not yet published.
+
 # %%
-display(Image(OUTPUT_DIR / "data_coverage.png", width=800))
+display(Image(OUTPUT_DIR / "data_coverage.png", width=900))
 
 # %% [markdown]
 # ## 2. Data validation
