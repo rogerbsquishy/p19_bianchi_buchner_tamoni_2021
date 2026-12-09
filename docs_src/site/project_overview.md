@@ -2,7 +2,7 @@
 
 ## Bond Risk Premiums with Machine Learning: A Replication
 
-FINM 32800 final project, group P19. We rebuild the dataset of Bianchi,
+FINM 32800 final project, group P19: Lance Emry, Ivy Chan, Luke Harris, and Samuel Garcia Villar. We rebuild the dataset of Bianchi,
 Büchner, and Tamoni (2021), "Bond Risk Premiums with Machine Learning,"
 *Review of Financial Studies*, from its original sources, reproduce its
 out-of-sample forecasts of Treasury excess returns, reconcile them with the

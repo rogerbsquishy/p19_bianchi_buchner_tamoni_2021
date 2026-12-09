@@ -1,7 +1,8 @@
 Bond Risk Premiums with Machine Learning: A Replication of Bianchi, Büchner, and Tamoni (2021)
 ==============================================================================================
 
-FINM 32800 final project, group P19 (`p19_bianchi_buchner_tamoni_2021`).
+FINM 32800 final project, group P19 (`p19_bianchi_buchner_tamoni_2021`):
+Lance Emry, Ivy Chan, Luke Harris, and Samuel Garcia Villar.
 
 ## About this project
 
