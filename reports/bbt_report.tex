@@ -409,7 +409,16 @@ the latest data we have is 2025:12, so a year before then at 2024:12.
 
 To train our models on the extended data, we prepared a SLURM script and 
 submitted the job to the RCC Midway cluster. What would have taken over a 
-day to run on our computer was completed in 30 minutes as a batch job. 
+day to run on our computer was completed in 30 minutes as a batch job.
+
+\textbf{Macro data vintage.} The extended sample does not use a separate
+vintage of the macro panel. Both the replication and the extension use the one
+panel we rebuilt from FRED on 2026-12-08, which holds today's revised values
+for the whole sample, including 1971--2017. The paper uses the 2019 FRED-MD
+vintage, which ends in early 2019 and could not cover the extension, and we
+could not measure how much the revisions matter. The extended panel has 109
+series against 110 in the replication, because one series that FRED
+discontinued in 2021 (\texttt{MZMSL}) is dropped.
 
 \subsection{Extended-sample results}
 \label{sec:ext-results}
