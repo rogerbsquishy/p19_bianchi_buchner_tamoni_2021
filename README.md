@@ -118,6 +118,17 @@ compare against. It drops the member-level forecasts to stay small.
   the 2019 vintage ends in early 2019, so it could not cover the extended
   sample through 2024 anyway. (`pull_fred_md.py` would still use a CSV saved
   as `data_manual/fred_md.csv`, but no result here does.)
+- **Macro publication lag (disclaimer).** Macro data for month *t* is used at
+  the forecast origin at the end of month *t*, with no delay
+  (`build_dataset` in `src/build_bbt_dataset.py` aligns by month-end and
+  applies no shift). In real time FRED-MD data for month *t* is published
+  early in month *t+1*, and some series are revised afterwards, so our
+  predictors carry a mild look-ahead of up to about a month relative to what a
+  forecaster would have had. The rebuilt panel also averages weekly and daily
+  series over the full month. This is separate from the corrigendum's timing
+  rule, which concerns the training targets, not the predictors. We did not
+  rerun anything with lagged macro data, because that would mean retraining
+  every network; the effect on the results is untested.
 - Targets are 12-month excess log returns on 2-, 3-, 4-, 5-, 7-, and 10-year
   bonds; forecast origins run from 1971:08 to 2017:12 (returns realized
   through 2018:12), with out-of-sample forecasts from the 1989:01 origin.
@@ -163,9 +174,11 @@ cover holding periods through 2025-12. Select the extension with
 - **One fewer macro series.** Series with gaps inside the window are dropped.
   `MZMSL`, discontinued in 2021-02, is dropped, so the extended panel has 109
   series against the paper's 110. Both are below the original paper's 128
-  series in 8 groups, because the current-vintage FRED-MD file has 110 series
-  in 7 groups even in the paper window (issue #4), so the two coverage flags
-  in `validate_data.py` warn on every run.
+  series in 8 groups, because the panel is rebuilt from FRED rather than read
+  from a FRED-MD file, and the rebuild has 110 series in 7 groups even in the
+  paper window (issue #4; see the Macro bullet above and
+  `uv run doit vintage_differences`). The two coverage flags in
+  `validate_data.py` therefore warn on every run.
 - **One yield source.** The extension uses Liu–Wu throughout, with no
   mid-sample switch to GSW. `validate_data.py --BBT_SAMPLE=extended` adds two
   stop checks for this: no Liu–Wu month is missing through 2025-12, and the

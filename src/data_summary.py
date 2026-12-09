@@ -165,9 +165,10 @@ def main():
     (OUTPUT_DIR / "data_summary_macro.tex").write_text(t2.to_latex())
     plot_coverage(raw, info, yields, OUTPUT_DIR / "data_coverage.png")
 
+    vintage = info["vintage"].iloc[0] if "vintage" in info else "unlabelled"
     print(
         f"Sample {SAMPLE_START} to {SAMPLE_END}, yields: {YIELD_SOURCE}, "
-        f"macro source: {info['source'].iloc[0]}"
+        f"macro source: {info['source'].iloc[0]} (vintage {vintage})"
     )
     with pd.option_context("display.width", 160, "display.precision", 3):
         print(t1.to_string())

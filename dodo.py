@@ -261,6 +261,25 @@ def task_data_summary():
     }
 
 
+def task_vintage_differences():
+    """Macro panel: series our rebuild lacks or drops vs. the FRED-MD metadata (#4)"""
+    return {
+        "actions": ["python ./src/vintage_differences.py"],
+        "targets": [
+            OUTPUT_DIR / "vintage_differences.csv",
+            OUTPUT_DIR / "vintage_differences.tex",
+        ],
+        "file_dep": [
+            "./src/vintage_differences.py",
+            "./src/fred_md_metadata.py",
+            DATA_DIR / "fred_md_raw.parquet",
+            *BBT_DATASET,
+            *BBT_DATASET_EXT,
+        ],
+        "clean": True,
+    }
+
+
 CRISIS_OUTPUTS = [
     OUTPUT_DIR / f"{name}.{ext}"
     for name in [

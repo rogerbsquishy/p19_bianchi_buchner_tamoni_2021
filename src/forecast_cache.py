@@ -220,6 +220,9 @@ def main(argv):
         "BBT_NN_NMC": NN_NMC,  # fallback for files that do not record it
         "BBT_NN_NAVG": NN_NAVG,
         "macro_source": str(info["source"].iloc[0]),
+        # Informational only: manifest_matches() compares just the sample
+        # settings, so this label can never invalidate a cache.
+        "macro_vintage": str(info["vintage"].iloc[0]) if "vintage" in info else "unlabelled",
         "n_macro_series": len(macro_cols),
     }
     m = save(FORECAST_DIR, run_info, series=list(macro_cols))

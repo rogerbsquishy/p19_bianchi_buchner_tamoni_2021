@@ -59,7 +59,16 @@ in eight groups; the stock-market group and most orders and inventories
 series are not available on FRED with full history. We do not substitute a
 copy saved by hand: the pipeline must rebuild everything from scratch, which a
 hand-downloaded file breaks, and the 2019 vintage ends in early 2019, so it
-could not cover the extended sample through 2024 anyway.
+could not cover the extended sample through 2024 anyway. FRED serves only the
+latest, revised data, so the rebuilt panel uses today's values for the whole
+sample, including 1971--2017, rather than the 2019 vintage the paper uses. We could not measure how much these revisions matter
+without the 2019 file, so we document the gap instead.
+
+A related timing caveat: macro data for month $t$ is used at the forecast
+origin at the end of month $t$, with no publication lag. In real time FRED-MD
+values for month $t$ appear early in month $t+1$, so our macro predictors
+carry a mild look-ahead of up to about a month. We did not test a lagged
+version, because that would require retraining every network.
 
 \begin{table}[H]
 \centering\small
