@@ -47,7 +47,10 @@ def jupyter_execute_notebook(notebook_path):
     nb = shlex.quote(str(notebook_path))
     return (
         "jupyter nbconvert --execute --to notebook "
-        f"--ClearMetadataPreprocessor.enabled=True --inplace {nb}"
+        "--ClearMetadataPreprocessor.enabled=True "
+        # keep cell tags: "remove-input" hides the code of the narrative cells
+        "--ClearMetadataPreprocessor.preserve_cell_metadata_mask=tags "
+        f"--inplace {nb}"
     )
 
 
@@ -600,6 +603,16 @@ SAMPLE_COMPARISON_OUTPUTS = [
     for name in ("r2oos", "summary", "cer")
     for ext in ("csv", "tex")
 ] + [OUTPUT_DIR / "sample_comparison_peaks.csv"]
+# The 2022 bond drawdown, origins 2021:01-2022:11 of the extended sample
+DRAWDOWN_OUTPUTS = [
+    OUTPUT_DIR / f"drawdown_2022_{name}.{ext}"
+    for name in ("r2oos", "cer")
+    for ext in ("csv", "tex")
+] + [
+    OUTPUT_DIR / "drawdown_2022_summary.csv",
+    OUTPUT_DIR / "drawdown_2022_forecasts.csv",
+    OUTPUT_DIR / "drawdown_2022.png",
+]
 EXTENSION_RESULT_OUTPUTS = [
     OUTPUT_DIR / f
     for f in [
@@ -615,9 +628,25 @@ EXTENSION_RESULT_OUTPUTS = [
         "table6_sharpe_ext.csv",
         "table6_sharpe_ext.tex",
     ]
-] + SAMPLE_COMPARISON_OUTPUTS
+] + SAMPLE_COMPARISON_OUTPUTS + DRAWDOWN_OUTPUTS
 
 if BBT_EXT_AVAILABLE:
+
+    def task_drawdown_2022():
+        """Update: every model scored on the 2022 bond drawdown (origins 2021:01-2022:11)"""
+        return {
+            "actions": ["python ./src/drawdown_2022.py"],
+            "targets": DRAWDOWN_OUTPUTS,
+            "file_dep": [
+                "./src/drawdown_2022.py",
+                "./src/compare_samples.py",
+                "./src/evaluate_oos.py",
+                "./src/portfolio.py",
+                *BBT_DATASET_EXT,
+                *_forecast_deps("oos_forecasts_ext"),
+            ],
+            "clean": True,
+        }
 
     def task_compare_samples():
         """Replication vs extended sample: R2OOS rankings and CER in five windows (#12)"""
@@ -731,6 +760,20 @@ OUTPUT_FILES = [
 ]
 
 
+# The interactive charts of the ChartBook site (chartbook.toml [charts])
+CHART_FILES = [
+    OUTPUT_DIR / f"{name}.html"
+    for name in (
+        "excess_returns",
+        "yield_gap_liu_wu_gsw",
+        "r2oos_vs_published",
+        "r2oos_by_window",
+        "drawdown_2022",
+        "credit_stress_indicator",
+    )
+]
+
+
 def task_charts():
     """Interactive charts and their dataframes for the ChartBook site"""
     return {
@@ -738,17 +781,22 @@ def task_charts():
         "targets": [
             DATA_DIR / "yield_curve_comparison.parquet",
             DATA_DIR / "r2oos_comparison.parquet",
-            OUTPUT_DIR / "excess_returns.html",
-            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
-            OUTPUT_DIR / "r2oos_vs_published.html",
+            DATA_DIR / "r2oos_by_window.parquet",
+            DATA_DIR / "drawdown_2022_forecasts.parquet",
+            DATA_DIR / "credit_stress_indicator.parquet",
+            *CHART_FILES,
         ],
         "file_dep": [
             "./src/charts.py",
             DATA_DIR / "liu_wu_yields.parquet",
             DATA_DIR / "fed_yield_curve.parquet",
+            DATA_DIR / "crisis_measure.parquet",
             *BBT_DATASET,
             OUTPUT_DIR / "r2oos_vs_paper.csv",
             OUTPUT_DIR / "r2oos_vs_paper_lookahead.csv",
+            OUTPUT_DIR / "sample_comparison_r2oos.csv",
+            OUTPUT_DIR / "drawdown_2022_r2oos.csv",
+            OUTPUT_DIR / "drawdown_2022_forecasts.csv",
         ],
         "clean": True,
     }
@@ -759,7 +807,8 @@ def task_report_numbers():
     return {
         "actions": ["python ./src/report_numbers.py"],
         "targets": [OUTPUT_DIR / "report_numbers.tex"],
-        "file_dep": ["./src/report_numbers.py", "./src/settings.py", *OUTPUT_FILES],
+        "file_dep": ["./src/report_numbers.py", "./src/drawdown_2022.py", "./src/settings.py",
+                     *OUTPUT_FILES],
         "clean": True,
     }
 
@@ -789,12 +838,30 @@ def task_run_pytest():
     }
 
 
+# One notebook per deliverable. Each reads the pipeline's outputs and quotes
+# its numbers from report_numbers.numbers(), as the LaTeX report does.
+NOTEBOOK_DEPS = [
+    *BBT_DATASET,
+    *OUTPUT_FILES,
+    OUTPUT_DIR / "report_numbers.tex",
+    "./src/notebook_helpers.py",
+    "./src/report_numbers.py",
+]
 notebook_tasks = {
-    "01_data_and_results_tour.ipynb.py": {
-        "path": "./src/01_data_and_results_tour.ipynb.py",
-        "file_dep": [*BBT_DATASET, *OUTPUT_FILES],
+    f"{name}.ipynb.py": {
+        "path": f"./src/{name}.ipynb.py",
+        "file_dep": NOTEBOOK_DEPS,
         "targets": [],
-    },
+    }
+    for name in (
+        "01_data_panel",
+        "02_out_of_sample_r2",
+        "03_economic_value",
+        "04_variable_importance",
+        "05_reconciliation",
+        "06_update_through_2024",
+        "07_credit_stress_extension",
+    )
 }
 
 
@@ -865,21 +932,34 @@ def task_compile_latex_docs():
     }
 
 
+# The site shows the extension's pre-registration as a page. ChartBook reads no
+# file outside the site folder, so the build copies it in (the copy is
+# gitignored; docs_src/CRISIS_PREREG.md stays the committed version).
+PREREG = Path("./docs_src/CRISIS_PREREG.md")
+PREREG_PAGE = Path("./docs_src/site/project_overview/crisis_prereg.md")
+
+
+def copy_prereg():
+    PREREG_PAGE.write_text(PREREG.read_text())
+
+
 def task_build_chartbook_site():
     """Build the ChartBook site into ./docs (published to GitHub Pages by CI)"""
     notebook_scripts = [Path(nb["path"]) for nb in notebook_tasks.values()]
+    # The executed notebooks the site renders (targets of run_notebooks)
+    executed = [OUTPUT_DIR / Path(nb).with_suffix("").name for nb in notebook_tasks]
+    site_pages = [p for p in Path("./docs_src").rglob("*.md") if p != PREREG_PAGE]
     return {
-        "actions": ["chartbook docs build -f"],
+        "actions": [copy_prereg, "chartbook docs build -f"],
         "targets": ["./docs/index.html"],
         "file_dep": [
             "./README.md",
             "./chartbook.toml",
-            *Path("./docs_src").rglob("*.md"),
+            *site_pages,
             *notebook_scripts,
+            *executed,
             *OUTPUT_FILES,
-            OUTPUT_DIR / "excess_returns.html",
-            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
-            OUTPUT_DIR / "r2oos_vs_published.html",
+            *CHART_FILES,
         ],
         "task_dep": ["run_notebooks"],
         "clean": True,

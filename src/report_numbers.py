@@ -9,7 +9,7 @@ Reads the outputs of ``data_summary.py``, ``validate_data.py``,
 allocation diagnostics), ``reconciliation.py``, and the
 credit-stress extension (``calc_crisis_measure.py``,
 ``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples), the
-extended-sample tables and ``compare_samples.py`` (#12), and
+extended-sample tables, ``compare_samples.py`` (#12) and ``drawdown_2022.py``, and
 writes ``OUTPUT_DIR/report_numbers.tex``.
 """
 
@@ -284,6 +284,62 @@ def extended_numbers(output_dir=OUTPUT_DIR):
     paper_end = pd.Period(SAMPLES["paper"]["end"], "M")
     out["ExtPostStart"] = ym(paper_end + 1)
     out["ExtLastOrigin"] = ym(SAMPLES["extended"]["end"])
+    out.update(drawdown_numbers(output_dir))
+    return out
+
+
+def drawdown_numbers(output_dir=OUTPUT_DIR):
+    """Macros for the 2022 bond drawdown (``drawdown_2022.py``): window F,
+    origins 2021:01 to 2022:11 of the extended sample, against window D
+    (2018:01 to 2024:12). ``One``/``Two`` are Tables R1/R2, as above."""
+    from drawdown_2022 import DRAWDOWN
+
+    facts = pd.read_csv(output_dir / "drawdown_2022_summary.csv", index_col=0)["value"]
+
+    def num(key):
+        return float(facts[key])
+
+    out = {
+        "DDStart": ym(DRAWDOWN[0]),
+        "DDEnd": ym(DRAWDOWN[1]),
+        "DDOrigins": f"{int(num('origins F'))}",
+        "DDOriginSharePct": f"{100 * num('origins F') / num('origins extended OOS'):.0f}",
+        "DDRealTwo": signed(num("realized mean xr2 F"), 1),
+        "DDRealFive": signed(num("realized mean xr5 F"), 1),
+        "DDRealTen": signed(num("realized mean xr10 F"), 1),
+        "DDRealEW": signed(num("realized mean EW F"), 1),
+        "DDRealTenAll": signed(num("realized mean xr10 extended OOS"), 1),
+        "DDMinTen": signed(num("realized min xr10 F"), 1),
+        "DDMinTenOrigin": ym(facts["realized min xr10 F origin"]),
+        "DDBenchTen": signed(num("benchmark mean xr10 F"), 1),
+        "DDSSEShareTenPct": f"{100 * num('benchmark SSE share xr10 F'):.0f}",
+        "DDSSEShareEWPct": f"{100 * num('benchmark SSE share EW F'):.0f}",
+        "DDWorstStart": ym(facts["worst window xr10 start"]),
+        "DDWorstMean": signed(num("worst window xr10 mean"), 1),
+    }
+    for table, tag in (("R1", "One"), ("R2", "Two")):
+        out[f"DD{tag}Models"] = f"{int(num(f'models {table}'))}"
+        for w in ("D", "F"):
+            out[f"DD{tag}Positive{w}"] = f"{int(num(f'positive {table} {w}'))}"
+        out[f"DD{tag}NegMean"] = f"{int(num(f'negative mean forecast xr10 {table} F'))}"
+        out[f"DD{tag}BelowBench"] = f"{int(num(f'below benchmark mean forecast xr10 {table} F'))}"
+        out[f"DD{tag}BetterThanD"] = f"{int(num(f'EW F above D {table}'))}"
+        out[f"DD{tag}Best"] = str(facts[f"best {table} F"])
+        out[f"DD{tag}BestEW"] = signed(num(f"best EW {table} F"), 1)
+
+    ranked = pd.read_csv(output_dir / "drawdown_2022_r2oos.csv", index_col=[0, 1])
+    for tag, model in (("NNFwd", "NNavgEW_fwd"), ("NNMacro", "NNavgEW_macro"), ("CP", "PCA10_fwd")):
+        row = ranked.xs(model, level="model").iloc[0]
+        out[f"DD{tag}EW"] = signed(row["EW_F"], 1)
+        out[f"DD{tag}EWD"] = signed(row["EW_D"], 1)
+        out[f"DD{tag}MeanTen"] = signed(row["mean_forecast_xr10_F"], 1)
+
+    cer = pd.read_csv(output_dir / "drawdown_2022_cer.csv")
+    ten = cer[(cer["assets"] == "10y") & (cer["row"] == "NN model averaged EW")]
+    for tag, key in (("Fwd", "fwd"), ("Macro", "macro")):
+        for w in ("D", "F"):
+            value = ten[(ten["forecasts"] == key) & (ten["window"] == w)]["cer"].iloc[0]
+            out[f"DDCERNN{tag}{w}"] = signed(value, 2)
     return out
 
 

@@ -1,6 +1,8 @@
 [project]
-name = "p19_bianchi_buchner_tamoni_2021"
-description = "Replication of Bianchi, Buchner, and Tamoni (2021), Bond Risk Premiums with Machine Learning, and its corrigendum"
+# The site title. The pipeline ID stays the repository's, so page URLs do not change.
+name = "Bond Risk Premiums with Machine Learning: A Replication of Bianchi, Büchner, and Tamoni 2021"
+id = "rogerbsquishy/p19_bianchi_buchner_tamoni_2021"
+description = "FINM 32800 final project, group P19. Replication of Bianchi, Büchner, and Tamoni (2021, RFS), Bond Risk Premiums with Machine Learning, and its corrigendum: the data panel, out-of-sample R2, economic value, variable importance, the reconciliation with the corrigendum, an update through 2024:12 including the 2022 bond drawdown, and a credit-stress extension."
 # TODO(team): list all four group members
 maintainer = "Samuel Garcia"
 contributors = ["Samuel Garcia", "Luke Harris", "ltemry"]
@@ -9,13 +11,44 @@ os_compatibility = ["Windows", "Linux", "macOS"]
 requires_chartbook = ">=0.4.0"
 
 [scripts]
-build = "doit"
-test = "pytest"
+build = "uv run doit"
+test = "uv run pytest"
 
-[notebooks.01_data_and_results_tour]
-name = "Tour of the data and results"
-description = "The cleaned bond return and predictor panel, the data validation, and the replicated out-of-sample R2 and economic value."
-path = "_output/01_data_and_results_tour.ipynb"
+# One notebook per deliverable (src/0*_*.ipynb.py, run by `doit run_notebooks`)
+[notebooks.01_data_panel]
+name = "1. Data panel: excess returns, yield-curve factors, macro panel"
+description = "Deliverable 1. Treasury excess returns by maturity, the forward rates, and the rebuilt FRED-MD panel, with the summary table, the coverage figure, and the data validation."
+path = "_output/01_data_panel.ipynb"
+
+[notebooks.02_out_of_sample_r2]
+name = "2. Out-of-sample R2 by maturity and method"
+description = "Deliverable 2. Tables R1 and R2 (corrigendum timing) against the Cochrane-Piazzesi and yields-only benchmarks, our rows against the published ones, and Figure R1."
+path = "_output/02_out_of_sample_r2.ipynb"
+
+[notebooks.03_economic_value]
+name = "3. Economic value for a mean-variance investor"
+description = "Deliverable 3. Certainty-equivalent gains (Tables R3 and 5, Panel A), why the multivariate allocation is not replicated, and Sharpe ratios in expansions and recessions (Table 6)."
+path = "_output/03_economic_value.ipynb"
+
+[notebooks.04_variable_importance]
+name = "4. Variable importance: which macro groups matter"
+description = "Deliverable 4. Figure 5, our group ranking against the paper's findings, and why the rankings differ."
+path = "_output/04_variable_importance.ipynb"
+
+[notebooks.05_reconciliation]
+name = "5. Reconciliation with the corrigendum"
+description = "Deliverable 5. Which published numbers the pipeline matches (original timing: original paper; corrected timing: corrigendum), every row against both papers, and why the networks fall short under the corrected timing."
+path = "_output/05_reconciliation.ipynb"
+
+[notebooks.06_update_through_2024]
+name = "6. Update through 2024:12 and the 2022 bond drawdown"
+description = "Deliverable 6. Every model re-estimated through the latest data: five windows of origins, the 2020 macro shock, the 2022 bond drawdown, and economic value on the extended sample."
+path = "_output/06_update_through_2024.ipynb"
+
+[notebooks.07_credit_stress_extension]
+name = "7. Extension: credit stress and bond return predictability"
+description = "Deliverable 7. A pre-registered credit-stress indicator, Test 1 (network vs. linear performance in stress months), Test 2 (does stress add information beyond forward rates), discussion, and limitations."
+path = "_output/07_credit_stress_extension.ipynb"
 
 
 [dataframes.bbt_excess_returns]
@@ -136,3 +169,89 @@ release_timing = "When the pipeline is rerun"
 units = "Percent"
 path = "./_output/r2oos_vs_published.html"
 docs_path = "./docs_src/charts/r2oos_vs_published.md"
+
+[dataframes.r2oos_by_window]
+name = "Out-of-sample R2 by sample window"
+description = "EW out-of-sample R2 and the Clark-West p-value of every row of Tables R1 and R2 in six windows of forecast origins: the replication (A), the extended sample (B), the extended forecasts on the replication's months (C), post-publication (D), the extended sample without 2020 (E), and the 2022 drawdown (F)."
+sources = ["This project"]
+providers = ["This project"]
+provider_links = ["https://github.com/rogerbsquishy/p19_bianchi_buchner_tamoni_2021"]
+tags = ["Update", "Out-of-sample R2"]
+access_types = ["Public"]
+license = "See repository"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Computed by the pipeline (src/compare_samples.py, src/drawdown_2022.py, src/charts.py)"
+path = "./_data/r2oos_by_window.parquet"
+docs_path = "./docs_src/dataframes/r2oos_by_window.md"
+
+[dataframes.drawdown_2022_forecasts]
+name = "Forecasts through the 2022 bond drawdown"
+description = "Realized 12-month excess return on the 10-year bond and the forecasts of the historical mean, the Cochrane-Piazzesi regression, the network combinations, and extreme trees, forecast origins 2018:01-2024:12."
+sources = ["This project", "Liu and Wu (2021) zero-coupon yields"]
+providers = ["This project"]
+provider_links = ["https://github.com/rogerbsquishy/p19_bianchi_buchner_tamoni_2021"]
+tags = ["Update", "2022 drawdown"]
+access_types = ["Public"]
+license = "See repository"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Computed by the pipeline (src/drawdown_2022.py, src/charts.py)"
+path = "./_data/drawdown_2022_forecasts.parquet"
+date_col = "date"
+docs_path = "./docs_src/dataframes/drawdown_2022_forecasts.md"
+
+[dataframes.credit_stress_indicator]
+name = "Credit-stress indicator"
+description = "Baa-Treasury spread, its three-month change, the expanding 90th-percentile threshold, the stress flag, the NBER recession indicator, and the VIX, monthly."
+sources = ["FRED (BAA10YM, USREC, VIXCLS)"]
+providers = ["Federal Reserve Bank of St. Louis"]
+provider_links = ["https://fred.stlouisfed.org/series/BAA10YM"]
+tags = ["Extension", "Credit stress"]
+access_types = ["Public"]
+license = "See provider"
+contact_required = "No"
+restrictions = "No"
+pull_method = "Web API via Python (src/pull_crisis_series.py, src/calc_crisis_measure.py)"
+path = "./_data/credit_stress_indicator.parquet"
+date_col = "date"
+docs_path = "./docs_src/dataframes/credit_stress_indicator.md"
+
+[charts.r2oos_by_window]
+name = "Out-of-sample R2 by sample window"
+description = "EW out-of-sample R2 of every model in the replication, the extended sample, its sub-windows, and the 2022 drawdown."
+dataframe = "r2oos_by_window"
+tags = ["Update", "Out-of-sample R2"]
+frequency = "Not a time series"
+observation_period = "Forecast origins 1989:01-2024:12"
+release_lag = "None"
+release_timing = "When the pipeline is rerun"
+units = "Percent"
+path = "./_output/r2oos_by_window.html"
+docs_path = "./docs_src/charts/r2oos_by_window.md"
+
+[charts.drawdown_2022]
+name = "Forecasts through the 2022 bond drawdown"
+description = "Realized 10-year excess returns against model forecasts, origins 2018:01-2024:12, with the 2022 drawdown window shaded."
+dataframe = "drawdown_2022_forecasts"
+tags = ["Update", "2022 drawdown"]
+frequency = "Monthly"
+observation_period = "Month-end forecast origins"
+release_lag = "12 months (the return is realized a year after the origin)"
+release_timing = "When the pipeline is rerun"
+units = "Percent"
+path = "./_output/drawdown_2022.html"
+docs_path = "./docs_src/charts/drawdown_2022.md"
+
+[charts.credit_stress_indicator]
+name = "Credit-stress indicator"
+description = "The Baa-Treasury spread with stress months marked, and its three-month change against the expanding 90th percentile."
+dataframe = "credit_stress_indicator"
+tags = ["Extension", "Credit stress"]
+frequency = "Monthly"
+observation_period = "Monthly average of daily yields"
+release_lag = "None (known at month end)"
+release_timing = "When the pipeline is rerun"
+units = "Percentage points"
+path = "./_output/credit_stress_indicator.html"
+docs_path = "./docs_src/charts/credit_stress_indicator.md"
