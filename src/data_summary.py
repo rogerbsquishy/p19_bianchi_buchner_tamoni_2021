@@ -213,9 +213,10 @@ def main():
         raw, info, yields, OUTPUT_DIR / "data_coverage.png", n_kept=data["macro"].shape[1]
     )
 
+    vintage = info["vintage"].iloc[0] if "vintage" in info else "unlabelled"
     print(
         f"Sample {SAMPLE_START} to {SAMPLE_END}, yields: {YIELD_SOURCE}, "
-        f"macro source: {info['source'].iloc[0]}"
+        f"macro source: {info['source'].iloc[0]} (vintage {vintage})"
     )
     with pd.option_context("display.width", 160, "display.precision", 3):
         print(t1.to_string())

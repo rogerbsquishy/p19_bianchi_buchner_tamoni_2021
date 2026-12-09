@@ -30,7 +30,9 @@ Annualized Sharpe ratios of the single-bond (2- or 10-year) mean-variance
 portfolio, computed separately for NBER expansion and recession months (FRED
 ``USREC``, classified by the month of the forecast origin).
 
-Outputs (``OUTPUT_DIR``, ``_lookahead`` suffix for the look-ahead timing):
+Outputs (``OUTPUT_DIR``, ``_lookahead`` suffix for the look-ahead timing,
+``_ext`` for the extended sample, which leaves out the published values because
+they end in 2017:12):
 ``table5_cer.csv/.tex`` (original layout), ``table5_cer_corrigendum.csv/.tex``
 (R3 layout), ``table6_sharpe.csv/.tex``, and
 ``table5_all_diagnostics.csv/.tex`` (why the multivariate CERs differ from the
@@ -55,7 +57,7 @@ import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import t as tdist
 
-from forecast_oos import NO_LOOKAHEAD, RUN_SUFFIX
+from forecast_oos import NO_LOOKAHEAD, RUN_SUFFIX, SAMPLE_SUFFIX
 from paper_tables import TABLE5_CORRIGENDUM, TABLE5_ORIGINAL, TABLE6
 from settings import config
 
@@ -340,16 +342,36 @@ def allocation_diagnostics(alloc, spec=TABLE5_ORIGINAL):
     return pd.DataFrame(rows).set_index("row")
 
 
+def is_paper_column(name):
+    """True for a column that holds a published value (Tables 5 and 6, diagnostics).
+
+    >>> [is_paper_column(c) for c in ("10y_macro_paper", "CER All, paper", "CER All, paper rule", "10y_fwd")]
+    [True, True, False, False]
+    """
+    return name.endswith("_paper") or name == "CER All, paper"
+
+
+def without_paper(df):
+    """Drop the published values. They cover 1989-2017 only, so next to results
+    from a longer sample they would compare different periods."""
+    return df[[c for c in df.columns if not is_paper_column(c)]]
+
+
 def diagnostics_latex(df, caption):
-    """LaTeX tabular for ``allocation_diagnostics()``."""
+    """LaTeX tabular for ``allocation_diagnostics()``.
+
+    The ``Paper`` column is left out when the frame has no published values
+    (the extended sample).
+    """
+    paper = "CER All, paper" in df.columns
     lines = [
-        r"\begin{tabular}{lrrrrrrrr}",
+        r"\begin{tabular}{l" + "r" * (8 if paper else 7) + "}",
         r"\toprule",
         r" & \multicolumn{2}{c}{Weights at bounds (\%)} & Median & Adj. error"
-        r" & \multicolumn{4}{c}{CER All (\%)} \\",
-        r"\cmidrule(lr){2-3}\cmidrule(lr){6-9}",
-        r" & 10y & All & cond. no. & corr. & Paper & Paper rule & No bounds"
-        r" & Diagonal $\Sigma$ \\",
+        rf" & \multicolumn{{{4 if paper else 3}}}{{c}}{{CER All (\%)}} \\",
+        r"\cmidrule(lr){2-3}" + rf"\cmidrule(lr){{6-{9 if paper else 8}}}",
+        r" & 10y & All & cond. no. & corr. & " + ("Paper & " if paper else "")
+        + r"Paper rule & No bounds & Diagonal $\Sigma$ \\",
         r"\midrule",
     ]
 
@@ -362,7 +384,7 @@ def diagnostics_latex(df, caption):
             fmt(r["weights at bounds, All (%)"], ".0f"),
             fmt(r["median condition number, All"], ",.0f"),
             fmt(r["adjacent error corr."], ".3f"),
-            fmt(r["CER All, paper"], ".2f"),
+            *([fmt(r["CER All, paper"], ".2f")] if paper else []),
             *(fmt(r[k], ".2f") for k in VARIANTS),
         ]
         lines.append(f"{label} & " + " & ".join(vals) + r" \\")
@@ -427,6 +449,8 @@ def main():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     for layout, suffix in (("original", ""), ("corrigendum", "_corrigendum")):
         df = table5(alloc, layout)
+        if SAMPLE_SUFFIX:  # published values end in 2017:12
+            df = without_paper(df)
         df.round(4).to_csv(OUTPUT_DIR / f"table5_cer{suffix}{RUN_SUFFIX}.csv")
         (OUTPUT_DIR / f"table5_cer{suffix}{RUN_SUFFIX}.tex").write_text(
             table5_latex(df, caption)
@@ -437,6 +461,8 @@ def main():
             print(df[show].to_string())
 
     diag = allocation_diagnostics(alloc)
+    if SAMPLE_SUFFIX:
+        diag = without_paper(diag)
     diag.round(4).to_csv(OUTPUT_DIR / f"table5_all_diagnostics{RUN_SUFFIX}.csv")
     (OUTPUT_DIR / f"table5_all_diagnostics{RUN_SUFFIX}.tex").write_text(
         diagnostics_latex(diag, f"Multivariate allocation diagnostics, {timing} timing.")
@@ -446,6 +472,8 @@ def main():
         print(diag.drop(columns="model").to_string())
 
     t6 = table6(alloc, load_usrec())
+    if SAMPLE_SUFFIX:
+        t6 = without_paper(t6)
     t6.round(4).to_csv(OUTPUT_DIR / f"table6_sharpe{RUN_SUFFIX}.csv")
     (OUTPUT_DIR / f"table6_sharpe{RUN_SUFFIX}.tex").write_text(
         table6_latex(t6, f"Annualized Sharpe ratios by NBER regime, {timing} timing.")

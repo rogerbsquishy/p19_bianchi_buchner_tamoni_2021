@@ -24,12 +24,16 @@ rebuilt panel. The function tries, in order:
 Two files are written to ``DATA_DIR``:
 
 - ``fred_md_raw.parquet``: untransformed series, monthly, indexed by month start.
-- ``fred_md_tcodes.parquet``: transformation code, group, and data source for
-  each series.
+- ``fred_md_tcodes.parquet``: transformation code, group, data source, and
+  vintage label for each series. The vintage is ``last_obs:YYYY-MM`` for a
+  hand-downloaded file and ``pulled:YYYY-MM-DD`` for the URL and the FRED
+  rebuild, which always serve the latest revised data (so, unlike the paper's
+  2019 vintage, they include every later revision).
 """
 
 import io
 import time
+from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -77,6 +81,26 @@ def parse_fred_md_csv(text_or_path):
     data = data.drop(columns=first_col).apply(pd.to_numeric, errors="coerce")
     data = data.dropna(how="all")
     return data, tcodes
+
+
+def vintage_label(source, raw, pulled=None):
+    """Label saying which vintage of the data a panel is.
+
+    A hand-downloaded FRED-MD file is a fixed vintage, identified by its last
+    observation month. The official URL and the FRED rebuild always serve the
+    latest, revised data, so they are identified by the day they were pulled.
+    ``source`` is kept as is: it is also written to the forecast-cache
+    manifests, so changing it would make older manifests look different.
+
+    >>> raw = pd.DataFrame({"A": [1.0, 2.0]}, index=pd.to_datetime(["2018-11-01", "2018-12-01"]))
+    >>> vintage_label("manual:fred_md.csv", raw)
+    'last_obs:2018-12'
+    >>> vintage_label("fred_rebuild", raw, pulled=date(2026, 12, 5))
+    'pulled:2026-12-05'
+    """
+    if source.startswith("manual:"):
+        return f"last_obs:{raw.index.max():%Y-%m}"
+    return f"pulled:{(pulled or date.today()):%Y-%m-%d}"
 
 
 def _fetch_fredgraph(series_id, timeout=60, retries=3):
@@ -181,7 +205,14 @@ def pull_fred_md(url=FRED_MD_URL, manual_dir=MANUAL_DATA_DIR):
             f"Warning: no McCracken-Ng group for {unmapped}; "
             "they are dropped from the macro panel."
         )
-    info = pd.DataFrame({"tcode": tcodes, "group": groups, "source": source})
+    info = pd.DataFrame(
+        {
+            "tcode": tcodes,
+            "group": groups,
+            "source": source,
+            "vintage": vintage_label(source, raw),
+        }
+    )
     info.index.name = "series"
     return raw, info
 
@@ -217,5 +248,6 @@ if __name__ == "__main__":
     pull_usrec().to_parquet(DATA_DIR / "usrec.parquet")
     print(
         f"Saved {raw.shape[1]} series, {raw.index.min():%Y-%m} to "
-        f"{raw.index.max():%Y-%m} (source: {info['source'].iloc[0]})"
+        f"{raw.index.max():%Y-%m} (source: {info['source'].iloc[0]}, "
+        f"vintage: {info['vintage'].iloc[0]})"
     )

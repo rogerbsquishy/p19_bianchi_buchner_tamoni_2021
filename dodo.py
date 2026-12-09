@@ -49,7 +49,10 @@ def jupytext_to_notebook(pyfile_path, notebook_path):
 def jupyter_execute_notebook(notebook_path):
     return [
         "jupyter", "nbconvert", "--execute", "--to", "notebook",
-        "--ClearMetadataPreprocessor.enabled=True", "--inplace", str(notebook_path),
+        "--ClearMetadataPreprocessor.enabled=True",
+        # keep cell tags: "remove-input" hides the code of the narrative cells
+        "--ClearMetadataPreprocessor.preserve_cell_metadata_mask=tags",
+        "--inplace", str(notebook_path),
     ]  # fmt: skip
 
 
@@ -112,6 +115,12 @@ BBT_TIMINGS = [
     ("", "", "oos_forecasts", ""),
     ("_lookahead", BBT_LOOKAHEAD_FLAG, "oos_forecasts_lookahead", "_lookahead"),
 ]
+# The tables and figures are built for every timing, and for the extension once
+# its forecasts are in the committed cache (it is never retrained by accident;
+# see task_forecast_oos_ext). Same layout as BBT_TIMINGS.
+BBT_EXT_TIMING = ("_ext", BBT_EXT_FLAG, "oos_forecasts_ext", "_ext")
+BBT_EXT_AVAILABLE = (BBT_EXT_CACHE / "manifest.json").exists()
+BBT_RESULT_RUNS = BBT_TIMINGS + ([BBT_EXT_TIMING] if BBT_EXT_AVAILABLE else [])
 
 
 def task_config():
@@ -261,6 +270,25 @@ def task_data_summary():
             OUTPUT_DIR / "data_coverage.png",
         ],
         "file_dep": ["./src/data_summary.py", *BBT_DATASET],
+        "clean": True,
+    }
+
+
+def task_vintage_differences():
+    """Macro panel: series our rebuild lacks or drops vs. the FRED-MD metadata (#4)"""
+    return {
+        "actions": ["python ./src/vintage_differences.py"],
+        "targets": [
+            OUTPUT_DIR / "vintage_differences.csv",
+            OUTPUT_DIR / "vintage_differences.tex",
+        ],
+        "file_dep": [
+            "./src/vintage_differences.py",
+            "./src/fred_md_metadata.py",
+            DATA_DIR / "fred_md_raw.parquet",
+            *BBT_DATASET,
+            *BBT_DATASET_EXT,
+        ],
         "clean": True,
     }
 
@@ -519,9 +547,17 @@ def task_crisis_regimes_both():
     }
 
 
+def _extension_deps(suffix):
+    """Extra dependencies of an extended-sample run: its dataset, validated first."""
+    if suffix != "_ext":
+        return [], []
+    return BBT_DATASET_EXT, ["validate_data_ext"]
+
+
 def task_evaluate_oos():
-    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings"""
-    for suffix, flag, fdir, out in BBT_TIMINGS:
+    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings and the extension"""
+    for suffix, flag, fdir, out in BBT_RESULT_RUNS:
+        dataset, task_dep = _extension_deps(suffix)
         yield {
             "name": f"r2oos{suffix}",
             "actions": [f"python ./src/evaluate_oos.py {flag}"],
@@ -530,11 +566,13 @@ def task_evaluate_oos():
                 OUTPUT_DIR / f"table2_r2oos{out}.csv",
                 OUTPUT_DIR / f"table1_r2oos{out}.tex",
                 OUTPUT_DIR / f"table2_r2oos{out}.tex",
-                OUTPUT_DIR / f"r2oos_vs_paper{out}.csv",
                 OUTPUT_DIR / f"figure_r1_sse{out}.png",
+                # The published tables end in 2017:12: no comparison for the extension
+                *([] if suffix == "_ext" else [OUTPUT_DIR / f"r2oos_vs_paper{out}.csv"]),
             ],
             "file_dep": ["./src/evaluate_oos.py", "./src/paper_tables.py",
-                         *_forecast_deps(fdir)],
+                         *dataset, *_forecast_deps(fdir)],
+            "task_dep": task_dep,
             "clean": True,
             "verbosity": 2,
         }
@@ -542,7 +580,8 @@ def task_evaluate_oos():
 
 def task_portfolio():
     """Table 5 / R3 Panel A (mean-variance CER) and Table 6 (Sharpe ratios)"""
-    for suffix, flag, fdir, out in BBT_TIMINGS:
+    for suffix, flag, fdir, out in BBT_RESULT_RUNS:
+        dataset, task_dep = _extension_deps(suffix)
         yield {
             "name": f"cer{suffix}",
             "actions": [f"python ./src/portfolio.py {flag}"],
@@ -554,7 +593,79 @@ def task_portfolio():
                 OUTPUT_DIR / f"table6_sharpe{out}.csv",
             ],
             "file_dep": ["./src/portfolio.py", "./src/paper_tables.py",
-                         DATA_DIR / "usrec.parquet", *_forecast_deps(fdir)],
+                         DATA_DIR / "usrec.parquet", *dataset, *_forecast_deps(fdir)],
+            "task_dep": task_dep,
+            "clean": True,
+            "verbosity": 2,
+        }
+
+
+# Extended-sample results (#12): the tables of the extension, and how they compare
+# with the replication. Only defined once the extension's forecasts are cached.
+SAMPLE_COMPARISON_OUTPUTS = [
+    OUTPUT_DIR / f"sample_comparison_{name}.{ext}"
+    for name in ("r2oos", "summary", "cer")
+    for ext in ("csv", "tex")
+] + [OUTPUT_DIR / "sample_comparison_peaks.csv"]
+# The 2022 bond drawdown, origins 2021:01-2022:11 of the extended sample
+DRAWDOWN_OUTPUTS = [
+    OUTPUT_DIR / f"drawdown_2022_{name}.{ext}"
+    for name in ("r2oos", "cer")
+    for ext in ("csv", "tex")
+] + [
+    OUTPUT_DIR / "drawdown_2022_summary.csv",
+    OUTPUT_DIR / "drawdown_2022_forecasts.csv",
+    OUTPUT_DIR / "drawdown_2022.png",
+]
+EXTENSION_RESULT_OUTPUTS = [
+    OUTPUT_DIR / f
+    for f in [
+        "table1_r2oos_ext.csv",
+        "table1_r2oos_ext.tex",
+        "table2_r2oos_ext.csv",
+        "table2_r2oos_ext.tex",
+        "figure_r1_sse_ext.png",
+        "table5_cer_corrigendum_ext.csv",
+        "table5_cer_corrigendum_ext.tex",
+        "table5_all_diagnostics_ext.csv",
+        "table5_all_diagnostics_ext.tex",
+        "table6_sharpe_ext.csv",
+        "table6_sharpe_ext.tex",
+    ]
+] + SAMPLE_COMPARISON_OUTPUTS + DRAWDOWN_OUTPUTS
+
+if BBT_EXT_AVAILABLE:
+
+    def task_drawdown_2022():
+        """Update: every model scored on the 2022 bond drawdown (origins 2021:01-2022:11)"""
+        return {
+            "actions": ["python ./src/drawdown_2022.py"],
+            "targets": DRAWDOWN_OUTPUTS,
+            "file_dep": [
+                "./src/drawdown_2022.py",
+                "./src/compare_samples.py",
+                "./src/evaluate_oos.py",
+                "./src/portfolio.py",
+                *BBT_DATASET_EXT,
+                *_forecast_deps("oos_forecasts_ext"),
+            ],
+            "clean": True,
+        }
+
+    def task_compare_samples():
+        """Replication vs extended sample: R2OOS rankings and CER in five windows (#12)"""
+        return {
+            "actions": ["python ./src/compare_samples.py"],
+            "targets": SAMPLE_COMPARISON_OUTPUTS,
+            "file_dep": [
+                "./src/compare_samples.py",
+                "./src/evaluate_oos.py",
+                "./src/portfolio.py",
+                *BBT_DATASET,
+                *BBT_DATASET_EXT,
+                *_forecast_deps("oos_forecasts"),
+                *_forecast_deps("oos_forecasts_ext"),
+            ],
             "clean": True,
             "verbosity": 2,
         }
@@ -649,6 +760,21 @@ OUTPUT_FILES = [
         for name in ("stress_regression_both", "crisis_regime_drop_one_both")
         for ext in ("csv", "tex")
     ],
+    *(EXTENSION_RESULT_OUTPUTS if BBT_EXT_AVAILABLE else []),
+]
+
+
+# The interactive charts of the ChartBook site (chartbook.toml [charts])
+CHART_FILES = [
+    OUTPUT_DIR / f"{name}.html"
+    for name in (
+        "excess_returns",
+        "yield_gap_liu_wu_gsw",
+        "r2oos_vs_published",
+        "r2oos_by_window",
+        "drawdown_2022",
+        "credit_stress_indicator",
+    )
 ]
 
 
@@ -659,17 +785,22 @@ def task_charts():
         "targets": [
             DATA_DIR / "yield_curve_comparison.parquet",
             DATA_DIR / "r2oos_comparison.parquet",
-            OUTPUT_DIR / "excess_returns.html",
-            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
-            OUTPUT_DIR / "r2oos_vs_published.html",
+            DATA_DIR / "r2oos_by_window.parquet",
+            DATA_DIR / "drawdown_2022_forecasts.parquet",
+            DATA_DIR / "credit_stress_indicator.parquet",
+            *CHART_FILES,
         ],
         "file_dep": [
             "./src/charts.py",
             DATA_DIR / "liu_wu_yields.parquet",
             DATA_DIR / "fed_yield_curve.parquet",
+            DATA_DIR / "crisis_measure.parquet",
             *BBT_DATASET,
             OUTPUT_DIR / "r2oos_vs_paper.csv",
             OUTPUT_DIR / "r2oos_vs_paper_lookahead.csv",
+            OUTPUT_DIR / "sample_comparison_r2oos.csv",
+            OUTPUT_DIR / "drawdown_2022_r2oos.csv",
+            OUTPUT_DIR / "drawdown_2022_forecasts.csv",
         ],
         "clean": True,
     }
@@ -680,7 +811,8 @@ def task_report_numbers():
     return {
         "actions": ["python ./src/report_numbers.py"],
         "targets": [OUTPUT_DIR / "report_numbers.tex"],
-        "file_dep": ["./src/report_numbers.py", "./src/settings.py", *OUTPUT_FILES],
+        "file_dep": ["./src/report_numbers.py", "./src/drawdown_2022.py", "./src/settings.py",
+                     *OUTPUT_FILES],
         "clean": True,
     }
 
@@ -710,12 +842,30 @@ def task_run_pytest():
     }
 
 
+# One notebook per deliverable. Each reads the pipeline's outputs and quotes
+# its numbers from report_numbers.numbers(), as the LaTeX report does.
+NOTEBOOK_DEPS = [
+    *BBT_DATASET,
+    *OUTPUT_FILES,
+    OUTPUT_DIR / "report_numbers.tex",
+    "./src/notebook_helpers.py",
+    "./src/report_numbers.py",
+]
 notebook_tasks = {
-    "01_data_and_results_tour.ipynb.py": {
-        "path": "./src/01_data_and_results_tour.ipynb.py",
-        "file_dep": [*BBT_DATASET, *OUTPUT_FILES],
+    f"{name}.ipynb.py": {
+        "path": f"./src/{name}.ipynb.py",
+        "file_dep": NOTEBOOK_DEPS,
         "targets": [],
-    },
+    }
+    for name in (
+        "01_data_panel",
+        "02_out_of_sample_r2",
+        "03_economic_value",
+        "04_variable_importance",
+        "05_reconciliation",
+        "06_update_through_2024",
+        "07_credit_stress_extension",
+    )
 }
 
 
@@ -786,21 +936,34 @@ def task_compile_latex_docs():
     }
 
 
+# The site shows the extension's pre-registration as a page. ChartBook reads no
+# file outside the site folder, so the build copies it in (the copy is
+# gitignored; docs_src/CRISIS_PREREG.md stays the committed version).
+PREREG = Path("./docs_src/CRISIS_PREREG.md")
+PREREG_PAGE = Path("./docs_src/site/project_overview/crisis_prereg.md")
+
+
+def copy_prereg():
+    PREREG_PAGE.write_text(PREREG.read_text())
+
+
 def task_build_chartbook_site():
     """Build the ChartBook site into ./docs (published to GitHub Pages by CI)"""
     notebook_scripts = [Path(nb["path"]) for nb in notebook_tasks.values()]
+    # The executed notebooks the site renders (targets of run_notebooks)
+    executed = [OUTPUT_DIR / Path(nb).with_suffix("").name for nb in notebook_tasks]
+    site_pages = [p for p in Path("./docs_src").rglob("*.md") if p != PREREG_PAGE]
     return {
-        "actions": ["chartbook docs build -f"],
+        "actions": [copy_prereg, "chartbook docs build -f"],
         "targets": ["./docs/index.html"],
         "file_dep": [
             "./README.md",
             "./chartbook.toml",
-            *Path("./docs_src").rglob("*.md"),
+            *site_pages,
             *notebook_scripts,
+            *executed,
             *OUTPUT_FILES,
-            OUTPUT_DIR / "excess_returns.html",
-            OUTPUT_DIR / "yield_gap_liu_wu_gsw.html",
-            OUTPUT_DIR / "r2oos_vs_published.html",
+            *CHART_FILES,
         ],
         "task_dep": ["run_notebooks"],
         "clean": True,

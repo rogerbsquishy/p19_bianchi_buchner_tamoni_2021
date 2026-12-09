@@ -1,7 +1,7 @@
 name: Build and publish the ChartBook site
 
 # Builds the pipeline outputs (forecasts are restored from the committed cache
-# in data_manual/forecasts/), the tour notebook, and the ChartBook site, and
+# in data_manual/forecasts/), the deliverable notebooks, and the ChartBook site, and
 # publishes docs/ to GitHub Pages. Requires Settings > Pages > Source:
 # "GitHub Actions" in the repository.
 

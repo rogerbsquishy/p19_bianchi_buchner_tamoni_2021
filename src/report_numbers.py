@@ -8,7 +8,8 @@ Reads the outputs of ``data_summary.py``, ``validate_data.py``,
 ``evaluate_oos.py``, ``portfolio.py`` (including the multivariate
 allocation diagnostics), ``reconciliation.py``, and the
 credit-stress extension (``calc_crisis_measure.py``,
-``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples) and
+``calc_stress_regression.py``, ``calc_crisis_regimes.py``, both samples), the
+extended-sample tables, ``compare_samples.py`` (#12) and ``drawdown_2022.py``, and
 writes ``OUTPUT_DIR/report_numbers.tex``.
 """
 
@@ -20,6 +21,7 @@ from paper_tables import REPLICATION_TOLERANCE_PP
 from settings import SAMPLES, config
 
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
+WINDOW_LETTERS = "ABCDE"  # the windows of compare_samples.py
 
 
 def is_network(model):
@@ -119,6 +121,7 @@ def numbers(output_dir=OUTPUT_DIR):
     out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
     out.update(crisis_numbers(output_dir))
+    out.update(extended_numbers(output_dir))
     return out
 
 
@@ -224,6 +227,124 @@ def crisis_numbers(output_dir=OUTPUT_DIR):
     return out
 
 
+def extended_numbers(output_dir=OUTPUT_DIR):
+    """Macros for the extended-sample results (#12), read from ``compare_samples.py``
+    and the ``_ext`` tables.
+
+    Windows: A replication, B extended, C extended cut to the replication's
+    months, D the months after the replication, E extended without the 2020
+    origins. ``One`` is Table 1/R1 (forward rates), ``Two`` Table 2/R2 (with
+    macro variables). Macro names hold letters only, so a count is spelled
+    ``Positive``, ``Signif`` and a window is its capital letter.
+
+    >>> sorted(WINDOW_LETTERS)
+    ['A', 'B', 'C', 'D', 'E']
+    """
+    out = {}
+    summary = pd.read_csv(output_dir / "sample_comparison_summary.csv", index_col=[0, 1])
+    ranked = pd.read_csv(output_dir / "sample_comparison_r2oos.csv", index_col=[0, 1])
+    tables = {"Table 1/R1": "One", "Table 2/R2": "Two"}
+    for table, tag in tables.items():
+        out[f"Ext{tag}Models"] = f"{int(summary.loc[(table, 'A'), 'models'])}"
+        for w in WINDOW_LETTERS:
+            row = summary.loc[(table, w)]
+            out[f"Ext{tag}Positive{w}"] = f"{int(row['positive'])}"
+            out[f"Ext{tag}Signif{w}"] = f"{int(row['significant'])}"
+            out[f"Ext{tag}Rho{w}"] = f"{row['spearman_vs_A']:.2f}"
+            out[f"Ext{tag}Best{w}"] = str(row["best_model"])
+            out[f"Ext{tag}BestEW{w}"] = signed(row["best_EW"], 1)
+        block = ranked.loc[table]
+        flipped = (block["EW_B"] <= 0) & (block["EW_E"] > 0)
+        out[f"Ext{tag}NOnlyPositiveInE"] = f"{int(flipped.sum())}"
+    for w in WINDOW_LETTERS:
+        out[f"ExtNOrigins{w}"] = f"{int(summary.loc[('Table 1/R1', w), 'origins'])}"
+
+    for tag, model in (("Fwd", "NNavgEW_fwd"), ("Macro", "NNavgEW_macro")):
+        row = ranked.xs(model, level="model").iloc[0]
+        for w in WINDOW_LETTERS:
+            out[f"ExtNN{tag}EW{w}"] = signed(row[f"EW_{w}"], 1)
+
+    cer = pd.read_csv(output_dir / "sample_comparison_cer.csv")
+    ten = cer[(cer["assets"] == "10y") & (cer["row"] == "NN model averaged EW")]
+    for tag, key in (("Fwd", "fwd"), ("Macro", "macro")):
+        for w in WINDOW_LETTERS:
+            value = ten[(ten["forecasts"] == key) & (ten["window"] == w)]["cer"].iloc[0]
+            out[f"ExtCERNN{tag}{w}"] = signed(value, 2)
+
+    peaks = pd.read_csv(output_dir / "sample_comparison_peaks.csv", index_col=0).iloc[:, 0]
+    out["ExtPeakModel"] = str(peaks.index[0])
+    out["ExtPeakValue"] = f"{peaks.iloc[0]:,.0f}"
+    out["ExtNPeakOverHundred"] = f"{(peaks > 100).sum()}"
+
+    sharpe = pd.read_csv(output_dir / "table6_sharpe_ext.csv", index_col=0)
+    higher = (sharpe["fwd_rec"] > sharpe["fwd_exp"]).sum() + (sharpe["macro_rec"] > sharpe["macro_exp"]).sum()
+    out["ExtNSharpeRecHigher"] = f"{higher}"
+    out["ExtNSharpeCells"] = f"{2 * len(sharpe)}"
+
+    paper_end = pd.Period(SAMPLES["paper"]["end"], "M")
+    out["ExtPostStart"] = ym(paper_end + 1)
+    out["ExtLastOrigin"] = ym(SAMPLES["extended"]["end"])
+    out.update(drawdown_numbers(output_dir))
+    return out
+
+
+def drawdown_numbers(output_dir=OUTPUT_DIR):
+    """Macros for the 2022 bond drawdown (``drawdown_2022.py``): window F,
+    origins 2021:01 to 2022:11 of the extended sample, against window D
+    (2018:01 to 2024:12). ``One``/``Two`` are Tables R1/R2, as above."""
+    from drawdown_2022 import DRAWDOWN
+
+    facts = pd.read_csv(output_dir / "drawdown_2022_summary.csv", index_col=0)["value"]
+
+    def num(key):
+        return float(facts[key])
+
+    out = {
+        "DDStart": ym(DRAWDOWN[0]),
+        "DDEnd": ym(DRAWDOWN[1]),
+        "DDOrigins": f"{int(num('origins F'))}",
+        "DDOriginSharePct": f"{100 * num('origins F') / num('origins extended OOS'):.0f}",
+        "DDRealTwo": signed(num("realized mean xr2 F"), 1),
+        "DDRealFive": signed(num("realized mean xr5 F"), 1),
+        "DDRealTen": signed(num("realized mean xr10 F"), 1),
+        "DDRealEW": signed(num("realized mean EW F"), 1),
+        "DDRealTenAll": signed(num("realized mean xr10 extended OOS"), 1),
+        "DDMinTen": signed(num("realized min xr10 F"), 1),
+        "DDMinTenOrigin": ym(facts["realized min xr10 F origin"]),
+        "DDBenchTen": signed(num("benchmark mean xr10 F"), 1),
+        "DDSSEShareTenPct": f"{100 * num('benchmark SSE share xr10 F'):.0f}",
+        "DDSSEShareEWPct": f"{100 * num('benchmark SSE share EW F'):.0f}",
+        "DDWorstStart": ym(facts["worst window xr10 start"]),
+        "DDWorstMean": signed(num("worst window xr10 mean"), 1),
+    }
+    for table, tag in (("R1", "One"), ("R2", "Two")):
+        out[f"DD{tag}Models"] = f"{int(num(f'models {table}'))}"
+        for w in ("D", "F"):
+            out[f"DD{tag}Positive{w}"] = f"{int(num(f'positive {table} {w}'))}"
+        out[f"DD{tag}NegMean"] = f"{int(num(f'negative mean forecast xr10 {table} F'))}"
+        models = facts.get(f"negative mean forecast xr10 {table} F models")
+        out[f"DD{tag}NegMeanModels"] = "" if pd.isna(models) else str(models)
+        out[f"DD{tag}BelowBench"] = f"{int(num(f'below benchmark mean forecast xr10 {table} F'))}"
+        out[f"DD{tag}BetterThanD"] = f"{int(num(f'EW F above D {table}'))}"
+        out[f"DD{tag}Best"] = str(facts[f"best {table} F"])
+        out[f"DD{tag}BestEW"] = signed(num(f"best EW {table} F"), 1)
+
+    ranked = pd.read_csv(output_dir / "drawdown_2022_r2oos.csv", index_col=[0, 1])
+    for tag, model in (("NNFwd", "NNavgEW_fwd"), ("NNMacro", "NNavgEW_macro"), ("CP", "PCA10_fwd")):
+        row = ranked.xs(model, level="model").iloc[0]
+        out[f"DD{tag}EW"] = signed(row["EW_F"], 1)
+        out[f"DD{tag}EWD"] = signed(row["EW_D"], 1)
+        out[f"DD{tag}MeanTen"] = signed(row["mean_forecast_xr10_F"], 1)
+
+    cer = pd.read_csv(output_dir / "drawdown_2022_cer.csv")
+    ten = cer[(cer["assets"] == "10y") & (cer["row"] == "NN model averaged EW")]
+    for tag, key in (("Fwd", "fwd"), ("Macro", "macro")):
+        for w in ("D", "F"):
+            value = ten[(ten["forecasts"] == key) & (ten["window"] == w)]["cer"].iloc[0]
+            out[f"DDCERNN{tag}{w}"] = signed(value, 2)
+    return out
+
+
 def stress_numbers(output_dir, suffix, prefix):
     """Macros for Test 2 (#15) on one sample.
 
@@ -324,6 +445,8 @@ def to_tex(nums):
     """One ``\\newcommand`` per value; values are escaped for LaTeX."""
     lines = ["% Generated by src/report_numbers.py. Do not edit."]
     for k, v in nums.items():
+        if not (k.isascii() and k.isalpha()):  # a control sequence holds letters only
+            raise ValueError(f"LaTeX macro names hold letters only, got {k!r}")
         lines.append(rf"\newcommand{{\{k}}}{{{latex_escape(v)}}}")
     return "\n".join(lines) + "\n"
 

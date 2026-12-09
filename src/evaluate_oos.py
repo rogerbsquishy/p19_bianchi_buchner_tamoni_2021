@@ -29,7 +29,8 @@ Outputs (in ``OUTPUT_DIR``, with a ``_lookahead`` suffix when
 - ``table1_r2oos.tex`` / ``table2_r2oos.tex``: LaTeX tables in the paper's
   layout.
 - ``r2oos_vs_paper.csv``: our R2OOS next to the target table (corrigendum for
-  the default timing, original paper for the look-ahead timing).
+  the default timing, original paper for the look-ahead timing). Not written
+  for the extended sample (``_ext``): the published tables end in 2017:12.
 - ``figure_r1_sse.png``: cumulative difference in squared forecast errors
   versus the benchmark for the 10-year bond (corrigendum Figure R1).
 """
@@ -41,7 +42,7 @@ import pandas as pd
 import statsmodels.api as sm
 from scipy.stats import t as tdist
 
-from forecast_oos import FORECAST_DIR, NO_LOOKAHEAD, RUN_SUFFIX
+from forecast_oos import FORECAST_DIR, NO_LOOKAHEAD, RUN_SUFFIX, SAMPLE_SUFFIX
 from paper_tables import COLS, FIGURE_R1_MODELS, TABLE1, TABLE2, all_rows
 from settings import config
 
@@ -313,13 +314,18 @@ def main():
             print(f"\nTable {i}: R2OOS (%), {caption}")
             print(frame[["label", *COLS]].to_string())
 
-    vs = versus_paper(r2)
-    vs.round(2).to_csv(OUTPUT_DIR / f"r2oos_vs_paper{RUN_SUFFIX}.csv", index=False)
-    summary = vs.groupby(["table", "model"], sort=False)["gap"].apply(
-        lambda g: g.abs().mean()
-    )
-    print("\nMean absolute gap to the published table (pp):")
-    print(summary.round(1).to_string())
+    if SAMPLE_SUFFIX:
+        # The published tables end in 2017:12, so a gap to them on a longer
+        # sample would measure the sample, not the replication.
+        print("\nExtended sample: no comparison with the published tables.")
+    else:
+        vs = versus_paper(r2)
+        vs.round(2).to_csv(OUTPUT_DIR / f"r2oos_vs_paper{RUN_SUFFIX}.csv", index=False)
+        summary = vs.groupby(["table", "model"], sort=False)["gap"].apply(
+            lambda g: g.abs().mean()
+        )
+        print("\nMean absolute gap to the published table (pp):")
+        print(summary.round(1).to_string())
 
     plot_figure_r1(forecasts, realized, OUTPUT_DIR / f"figure_r1_sse{RUN_SUFFIX}.png")
 
