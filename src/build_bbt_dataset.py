@@ -9,7 +9,9 @@ month-end at which the predictors are observed):
   Gurkaynak, Sack, and Wright (2007) as a robustness check (``"gsw"``).
 - Macro predictors: the FRED-MD panel after its stationarity transformations
   (``X`` in the provided code), and the McCracken-Ng group of each series
-  (``A`` in the provided code).
+  (``A`` in the provided code). Month-``t`` macro values are used at origin
+  ``t`` with no publication lag, although FRED-MD publishes them in month
+  ``t+1``: a mild look-ahead, documented in the README and not tested.
 - Targets: annual excess log returns ``rx^(n)_{t+12}`` for n = 2, 3, 4, 5, 7,
   and 10 years (``Y`` in the provided code). Row ``t`` holds the return from
   ``t`` to ``t + 12``.
@@ -256,7 +258,11 @@ if __name__ == "__main__":
     T = len(data["forwards"])
     K = data["macro"].shape[1]
     n_groups = data["macro_groups"]["group"].nunique()
-    print(f"Yield source: {YIELD_SOURCE}; macro source: {info['source'].iloc[0]}")
+    vintage = info["vintage"].iloc[0] if "vintage" in info else "unlabelled"
+    print(
+        f"Yield source: {YIELD_SOURCE}; macro source: {info['source'].iloc[0]} "
+        f"(vintage {vintage})"
+    )
     print(
         f"Saved dataset: {T} months ({data['forwards'].index[0]:%Y-%m} to "
         f"{data['forwards'].index[-1]:%Y-%m}), {K} macro series in {n_groups} groups."

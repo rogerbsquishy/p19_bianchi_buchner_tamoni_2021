@@ -118,6 +118,17 @@ compare against. It drops the member-level forecasts to stay small.
   the 2019 vintage ends in early 2019, so it could not cover the extended
   sample through 2024 anyway. (`pull_fred_md.py` would still use a CSV saved
   as `data_manual/fred_md.csv`, but no result here does.)
+- **Macro publication lag (disclaimer).** Macro data for month *t* is used at
+  the forecast origin at the end of month *t*, with no delay
+  (`build_dataset` in `src/build_bbt_dataset.py` aligns by month-end and
+  applies no shift). In real time FRED-MD data for month *t* is published
+  early in month *t+1*, and some series are revised afterwards, so our
+  predictors carry a mild look-ahead of up to about a month relative to what a
+  forecaster would have had. The rebuilt panel also averages weekly and daily
+  series over the full month. This is separate from the corrigendum's timing
+  rule, which concerns the training targets, not the predictors. We did not
+  rerun anything with lagged macro data, because that would mean retraining
+  every network; the effect on the results is untested.
 - Targets are 12-month excess log returns on 2-, 3-, 4-, 5-, 7-, and 10-year
   bonds; forecast origins run from 1971:08 to 2017:12 (returns realized
   through 2018:12), with out-of-sample forecasts from the 1989:01 origin.
@@ -163,9 +174,11 @@ cover holding periods through 2025-12. Select the extension with
 - **One fewer macro series.** Series with gaps inside the window are dropped.
   `MZMSL`, discontinued in 2021-02, is dropped, so the extended panel has 109
   series against the paper's 110. Both are below the original paper's 128
-  series in 8 groups, because the current-vintage FRED-MD file has 110 series
-  in 7 groups even in the paper window (issue #4), so the two coverage flags
-  in `validate_data.py` warn on every run.
+  series in 8 groups, because the panel is rebuilt from FRED rather than read
+  from a FRED-MD file, and the rebuild has 110 series in 7 groups even in the
+  paper window (issue #4; see the Macro bullet above and
+  `uv run doit vintage_differences`). The two coverage flags in
+  `validate_data.py` therefore warn on every run.
 - **One yield source.** The extension uses Liu–Wu throughout, with no
   mid-sample switch to GSW. `validate_data.py --BBT_SAMPLE=extended` adds two
   stop checks for this: no Liu–Wu month is missing through 2025-12, and the
@@ -177,8 +190,26 @@ cover holding periods through 2025-12. Select the extension with
   trained on the cluster (see `slurm/README.md`).
 - **Scope.** The extension covers the corrigendum timing only (no
   `_lookahead` version), and its networks use `nMC=20`, `nAvg=5`, the same
-  as the paper sample. The evaluation steps (R²OOS tables, portfolios, Figure 5,
-  reconciliation, report) still run on the paper sample only.
+  as the paper sample. Figure 5 and the reconciliation with the published
+  tables still run on the paper sample only: the published tables end in 2017-12.
+- **Results (#12).** `uv run doit evaluate_oos portfolio compare_samples` builds,
+  with the `_ext` suffix, Tables 1/R1 and 2/R2 with Clark–West stars
+  (`table1_r2oos_ext.*`, `table2_r2oos_ext.*`), Figure R1
+  (`figure_r1_sse_ext.png`), Table R3 Panel A (`table5_cer_corrigendum_ext.*`)
+  and Table 6 (`table6_sharpe_ext.*`). Unlike the replication files they hold no
+  published values, so there is no `r2oos_vs_paper_ext.csv`.
+  `src/compare_samples.py` compares five windows: A the replication, B the
+  extension, C the extension cut to A's months, D the months after 2017-12, and
+  E the extension without the 2020 origins. It writes
+  `sample_comparison_{r2oos,summary,cer}.*` (rankings, models beating the
+  historical mean, CER) and `sample_comparison_peaks.csv` (the largest forecast
+  of each model in 2020). Window C is the like-for-like check against A:
+  forward-rate linear models forecast identically in A and C, while macro models
+  and networks differ through the dropped series and the new seeds. Main
+  finding: with macro variables the networks beat the historical mean in the
+  replication months and in the extension without 2020, but not through 2020,
+  when macro models forecast hundreds of percent. The report discusses it in
+  "Extended-sample results".
 
 ## Configuration
 
@@ -258,6 +289,9 @@ their null model's origins).
   forecast. The portfolio covariance uses only realized errors, and every
   committed forecast set (paper sample, original timing, and extension) is on
   `forecast_schedule()`'s origins with the timing its manifest records.
+- `src/test_extension.py` also covers the sample comparison (windows, ranks, the
+  summary counts) and checks on the committed caches that forward-rate linear
+  models forecast the same in the replication and the extension.
 - `src/test_extension.py`, `src/test_crisis_measure.py`,
   `src/test_crisis_regimes.py`, `src/test_stress_regression.py`, and
   `src/test_variable_importance.py`: the extended sample, the credit-stress

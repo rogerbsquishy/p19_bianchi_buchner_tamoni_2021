@@ -108,6 +108,12 @@ BBT_TIMINGS = [
     ("", "", "oos_forecasts", ""),
     ("_lookahead", BBT_LOOKAHEAD_FLAG, "oos_forecasts_lookahead", "_lookahead"),
 ]
+# The tables and figures are built for every timing, and for the extension once
+# its forecasts are in the committed cache (it is never retrained by accident;
+# see task_forecast_oos_ext). Same layout as BBT_TIMINGS.
+BBT_EXT_TIMING = ("_ext", BBT_EXT_FLAG, "oos_forecasts_ext", "_ext")
+BBT_EXT_AVAILABLE = (BBT_EXT_CACHE / "manifest.json").exists()
+BBT_RESULT_RUNS = BBT_TIMINGS + ([BBT_EXT_TIMING] if BBT_EXT_AVAILABLE else [])
 
 
 def task_config():
@@ -257,6 +263,25 @@ def task_data_summary():
             OUTPUT_DIR / "data_coverage.png",
         ],
         "file_dep": ["./src/data_summary.py", *BBT_DATASET],
+        "clean": True,
+    }
+
+
+def task_vintage_differences():
+    """Macro panel: series our rebuild lacks or drops vs. the FRED-MD metadata (#4)"""
+    return {
+        "actions": ["python ./src/vintage_differences.py"],
+        "targets": [
+            OUTPUT_DIR / "vintage_differences.csv",
+            OUTPUT_DIR / "vintage_differences.tex",
+        ],
+        "file_dep": [
+            "./src/vintage_differences.py",
+            "./src/fred_md_metadata.py",
+            DATA_DIR / "fred_md_raw.parquet",
+            *BBT_DATASET,
+            *BBT_DATASET_EXT,
+        ],
         "clean": True,
     }
 
@@ -515,9 +540,17 @@ def task_crisis_regimes_both():
     }
 
 
+def _extension_deps(suffix):
+    """Extra dependencies of an extended-sample run: its dataset, validated first."""
+    if suffix != "_ext":
+        return [], []
+    return BBT_DATASET_EXT, ["validate_data_ext"]
+
+
 def task_evaluate_oos():
-    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings"""
-    for suffix, flag, fdir, out in BBT_TIMINGS:
+    """Tables 1/R1 and 2/R2 (R2OOS) and Figure R1, for both timings and the extension"""
+    for suffix, flag, fdir, out in BBT_RESULT_RUNS:
+        dataset, task_dep = _extension_deps(suffix)
         yield {
             "name": f"r2oos{suffix}",
             "actions": [f"python ./src/evaluate_oos.py {flag}"],
@@ -526,11 +559,13 @@ def task_evaluate_oos():
                 OUTPUT_DIR / f"table2_r2oos{out}.csv",
                 OUTPUT_DIR / f"table1_r2oos{out}.tex",
                 OUTPUT_DIR / f"table2_r2oos{out}.tex",
-                OUTPUT_DIR / f"r2oos_vs_paper{out}.csv",
                 OUTPUT_DIR / f"figure_r1_sse{out}.png",
+                # The published tables end in 2017:12: no comparison for the extension
+                *([] if suffix == "_ext" else [OUTPUT_DIR / f"r2oos_vs_paper{out}.csv"]),
             ],
             "file_dep": ["./src/evaluate_oos.py", "./src/paper_tables.py",
-                         *_forecast_deps(fdir)],
+                         *dataset, *_forecast_deps(fdir)],
+            "task_dep": task_dep,
             "clean": True,
             "verbosity": 2,
         }
@@ -538,7 +573,8 @@ def task_evaluate_oos():
 
 def task_portfolio():
     """Table 5 / R3 Panel A (mean-variance CER) and Table 6 (Sharpe ratios)"""
-    for suffix, flag, fdir, out in BBT_TIMINGS:
+    for suffix, flag, fdir, out in BBT_RESULT_RUNS:
+        dataset, task_dep = _extension_deps(suffix)
         yield {
             "name": f"cer{suffix}",
             "actions": [f"python ./src/portfolio.py {flag}"],
@@ -550,7 +586,53 @@ def task_portfolio():
                 OUTPUT_DIR / f"table6_sharpe{out}.csv",
             ],
             "file_dep": ["./src/portfolio.py", "./src/paper_tables.py",
-                         DATA_DIR / "usrec.parquet", *_forecast_deps(fdir)],
+                         DATA_DIR / "usrec.parquet", *dataset, *_forecast_deps(fdir)],
+            "task_dep": task_dep,
+            "clean": True,
+            "verbosity": 2,
+        }
+
+
+# Extended-sample results (#12): the tables of the extension, and how they compare
+# with the replication. Only defined once the extension's forecasts are cached.
+SAMPLE_COMPARISON_OUTPUTS = [
+    OUTPUT_DIR / f"sample_comparison_{name}.{ext}"
+    for name in ("r2oos", "summary", "cer")
+    for ext in ("csv", "tex")
+] + [OUTPUT_DIR / "sample_comparison_peaks.csv"]
+EXTENSION_RESULT_OUTPUTS = [
+    OUTPUT_DIR / f
+    for f in [
+        "table1_r2oos_ext.csv",
+        "table1_r2oos_ext.tex",
+        "table2_r2oos_ext.csv",
+        "table2_r2oos_ext.tex",
+        "figure_r1_sse_ext.png",
+        "table5_cer_corrigendum_ext.csv",
+        "table5_cer_corrigendum_ext.tex",
+        "table5_all_diagnostics_ext.csv",
+        "table5_all_diagnostics_ext.tex",
+        "table6_sharpe_ext.csv",
+        "table6_sharpe_ext.tex",
+    ]
+] + SAMPLE_COMPARISON_OUTPUTS
+
+if BBT_EXT_AVAILABLE:
+
+    def task_compare_samples():
+        """Replication vs extended sample: R2OOS rankings and CER in five windows (#12)"""
+        return {
+            "actions": ["python ./src/compare_samples.py"],
+            "targets": SAMPLE_COMPARISON_OUTPUTS,
+            "file_dep": [
+                "./src/compare_samples.py",
+                "./src/evaluate_oos.py",
+                "./src/portfolio.py",
+                *BBT_DATASET,
+                *BBT_DATASET_EXT,
+                *_forecast_deps("oos_forecasts"),
+                *_forecast_deps("oos_forecasts_ext"),
+            ],
             "clean": True,
             "verbosity": 2,
         }
@@ -645,6 +727,7 @@ OUTPUT_FILES = [
         for name in ("stress_regression_both", "crisis_regime_drop_one_both")
         for ext in ("csv", "tex")
     ],
+    *(EXTENSION_RESULT_OUTPUTS if BBT_EXT_AVAILABLE else []),
 ]
 
 
