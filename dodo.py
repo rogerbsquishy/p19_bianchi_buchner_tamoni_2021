@@ -7,7 +7,6 @@ like a Makefile, but is Python-based
 ## Configuration and Helpers for PyDoit
 #######################################
 ## Make sure the src folder is in the path
-import shlex
 import shutil
 import sys
 
@@ -36,27 +35,32 @@ OUTPUT_DIR = config("OUTPUT_DIR")
 ## Helpers for handling Jupyter Notebook tasks
 environ["PYDEVD_DISABLE_FILE_VALIDATION"] = "1"
 
-## Helpers for the notebook task. Paths are quoted for the shell because the
-## project folder may contain spaces (e.g. "Application Support" on macOS).
+## Helpers for the notebook task. The commands are argument lists, which doit
+## runs without a shell, so paths with spaces (e.g. "Application Support" on
+## macOS) need no quoting on any OS. Shell quoting with shlex.quote only suits
+## POSIX shells: on Windows, cmd keeps the single quotes as part of the path.
 def jupytext_to_notebook(pyfile_path, notebook_path):
-    py, nb = shlex.quote(str(pyfile_path)), shlex.quote(str(notebook_path))
-    return f"jupytext --to notebook --output {nb} {py}"
+    return [
+        "jupytext", "--to", "notebook",
+        "--output", str(notebook_path), str(pyfile_path),
+    ]  # fmt: skip
 
 
 def jupyter_execute_notebook(notebook_path):
-    nb = shlex.quote(str(notebook_path))
-    return (
-        "jupyter nbconvert --execute --to notebook "
-        "--ClearMetadataPreprocessor.enabled=True "
+    return [
+        "jupyter", "nbconvert", "--execute", "--to", "notebook",
+        "--ClearMetadataPreprocessor.enabled=True",
         # keep cell tags: "remove-input" hides the code of the narrative cells
-        "--ClearMetadataPreprocessor.preserve_cell_metadata_mask=tags "
-        f"--inplace {nb}"
-    )
+        "--ClearMetadataPreprocessor.preserve_cell_metadata_mask=tags",
+        "--inplace", str(notebook_path),
+    ]  # fmt: skip
 
 
 def jupyter_to_html(notebook_path, output_dir=OUTPUT_DIR):
-    nb, out = shlex.quote(str(notebook_path)), shlex.quote(str(output_dir))
-    return f"jupyter nbconvert --to html --output-dir={out} {nb}"
+    return [
+        "jupyter", "nbconvert", "--to", "html",
+        f"--output-dir={output_dir}", str(notebook_path),
+    ]  # fmt: skip
 
 
 def mv(from_path, to_path):
