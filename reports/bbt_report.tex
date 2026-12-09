@@ -388,7 +388,18 @@ through 2024:12, the last origin whose 12-month return is observed, and is
 selected with \texttt{--BBT\_SAMPLE=extended}; its files carry an
 \texttt{\_ext} suffix, so the replication above is unchanged. The replication
 tables in this report stay on the original sample. The extension below runs
-both of its tests on both samples.
+both of its tests on both samples. 
+
+There are two reasons that our analysis ends in 2024:12, almost 2 years ago. First,
+the forward rates are compared to realized one-year excess returns measured a year later. So, the 
+latest we could do with this restriction is 2025:11, one year before the publishing 
+of this report. The second limitation is that the Liu-Wu data that is used as a 
+yield curve for our analysis has not been updated. Right now, 
+the latest data we have is 2025:12, so a year before then at 2024:12. 
+
+To train our models on the extended data, we prepared a SLURM script and 
+submitted the job to the RCC Midway cluster. What would have taken over a 
+day to run on ourcomputer was completed in 30 minutes as a batch job. 
 
 \section{Extension: Credit Stress and Bond Return Predictability}
 
