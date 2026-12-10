@@ -42,8 +42,9 @@ N = report_numbers()
 # exponentially weighted estimate of past forecast errors, and weights are
 # winsorized to $[-1, 2]$. The certainty-equivalent return (CER) gain is
 # measured against an investor who uses the historical mean (the
-# expectations-hypothesis, or EH, investor), annualized, in percent. The rows are the paper's: the best network, the group-ensemble
-# network, and the two network combinations.
+# expectations-hypothesis, or EH, investor), annualized, in percent. The rows
+# are the paper's: the best network, the group-ensemble network, and the two
+# network combinations.
 
 # %% [markdown]
 # ## 2. CER gains, corrigendum timing (compare Table R3, Panel A)

@@ -17,8 +17,8 @@
 # **Task.** Replicate the main out-of-sample $R^2$ results by maturity and
 # method, against the Cochrane-Piazzesi and forward-rate-only benchmarks.
 #
-# **Status: done.** Linear and tree models match the corrigendum's Tables R1
-# and R2; the neural networks fall short of R1/R2 under the corrected timing
+# **Status: done.** Linear and tree models are close to the corrigendum's
+# Tables R1 and R2; the neural networks fall short of R1/R2 under the corrected timing
 # (diagnosed in Deliverable 5). This page shows:
 #
 # 1. How $R^2_{OOS}$ is measured

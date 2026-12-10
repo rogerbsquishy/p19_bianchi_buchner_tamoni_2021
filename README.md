@@ -145,8 +145,8 @@ compare against. It drops the member-level forecasts to stay small.
   (`build_dataset` in `src/build_bbt_dataset.py` aligns by month-end and
   applies no shift). In real time FRED-MD data for month *t* is published
   early in month *t+1*, and some series are revised afterwards, so our
-  predictors carry a mild look-ahead of up to about a month relative to what a
-  forecaster would have had. The rebuilt panel also averages weekly and daily
+  macroeconomic predictors can be up to one month ahead of what a forecaster
+  would have had. The rebuilt panel also averages weekly and daily
   series over the full month. This is separate from the corrigendum's timing
   rule, which concerns the training targets, not the predictors. We did not
   rerun anything with lagged macro data, because that would mean retraining
@@ -233,12 +233,13 @@ cover holding periods through 2025-12. Select the extension with
   `sample_comparison_{r2oos,summary,cer}.*` (rankings, models beating the
   historical mean, CER) and `sample_comparison_peaks.csv` (the largest forecast
   of each model in 2020). Window C is the like-for-like check against A:
-  forward-rate linear models forecast identically in A and C, while macro models
-  and networks differ through the dropped series and the new seeds. Main
-  finding: with macro variables the networks beat the historical mean in the
-  replication months and in the extension without 2020, but not through 2020,
-  when macro models forecast hundreds of percent. The report discusses it in
-  "Extended-sample results".
+  forward-rate linear models forecast identically in A and C, while models with
+  macroeconomic predictors and networks differ through the dropped series and
+  the new seeds. Main finding: with macroeconomic predictors the networks beat
+  the historical mean in the replication months and in the extension without
+  2020, but not through 2020, when models with macroeconomic predictors
+  forecast hundreds of percent. The report discusses it in "Extended-sample
+  results".
 
 ## Configuration
 
@@ -477,36 +478,43 @@ the corrigendum describes.
 **Known gaps** (to revisit):
 
 1. **Networks under the default timing** are about 10 pp below Tables R1/R2
-   (yields-only networks 8 pp on average, macro networks 12 pp). The same
-   networks match the original paper under the look-ahead timing. We explain
-   this gap rather than close it, because the team decided not to retrain at
-   the paper's size (#22). What the cached forecasts show:
-   - **It is short-maturity overfitting, not noise.** All ten yields-only
-     networks miss in the same direction with the same shape: 12–21 pp short at
-     2 years, shrinking to about zero at 10 years. Seed-to-seed noise at
-     `nMC=20` moves a row by a few pp in either direction, so the smaller
-     ensemble (20/5 instead of 100/10) can blur the rows but cannot produce a
-     shortfall that every network shares at every short maturity.
-   - **The rebuilt macro panel is not the main cause.** The yields-only
-     networks use no macro data and still miss. The panel (110 series in 7
-     groups instead of 128 in 8) may add to the larger gaps of the macro
-     networks with a forward-rate network (14–25 pp).
-   - **The leading candidate is the units of the targets**
+   (forward-rate-only networks 8 pp on average, networks with macroeconomic
+   predictors 12 pp). The same networks match the original paper under the
+   look-ahead timing. We document this gap rather than close it, because the
+   team decided not to retrain at the paper's size (#22). What the cached
+   forecasts show:
+   - **The shortfall is systematic.** All ten forward-rate-only networks miss
+     in the same direction with the same shape: 12–21 pp short at 2 years,
+     shrinking to about zero at 10 years. Seed-to-seed noise at `nMC=20` moves
+     a row by a few pp in either direction, so the smaller ensemble (20/5
+     instead of 100/10) can blur the rows, and random initialization alone is
+     unlikely to produce a shortfall that every network shares at every short
+     maturity. Without repeated-seed evidence at the original ensemble size,
+     this remains suggestive.
+   - **The rebuilt macroeconomic panel is not the main cause.** The
+     forward-rate-only networks use no macroeconomic data and still miss. The
+     panel (110 series in 7 groups instead of 128 in 8) may add to the larger
+     gaps of the networks that combine macroeconomic predictors with a
+     forward-rate network (14–25 pp).
+   - **One candidate explanation is the units of the targets**
      (`BBT_NN_TARGET_SCALE`). With a fixed L1/L2 penalty grid, the units set
      how hard the penalty bites, and the authors' code does not show which
      units they used. Training on decimal rather than percent returns brought
-     the yields-only networks within 3–6 pp of R1. It made the 1-layer hybrid
-     much worse, though, so the default stays at percent.
+     the forward-rate-only networks within 3–6 pp of R1. It made the 1-layer
+     hybrid much worse, though, so the default stays at percent.
    - Under the look-ahead timing the same networks match Table 1/2, so the
      shortfall appears only when the 11 most recent, not-yet-realized returns
      leave the training window. Our guess is that those returns are what kept
      the short-maturity forecasts from overfitting. We have not tested this.
 
+   Target scaling, ensemble construction, and regularization are therefore
+   candidate explanations for the remaining gap, not demonstrated causes.
+
    The explanation is also in the report ("Reconciliation with the
    Corrigendum") and on the Deliverable 5 page of the site.
 2. **Ridge with macro data** (Table 2): no penalty grid matches both papers;
    see `RidgeModel` in `src/bbt_models.py`.
-3. **Yields-only gradient boosting** (R1 reports about −65%, ours about −5%)
+3. **Forward-rate-only gradient boosting** (R1 reports about −65%, ours about −5%)
    and **trees under the look-ahead timing** (10–20 pp below Tables 1/2).
    scikit-learn's untuned default booster comes close to the R1 row but is
    18–27 pp worse on the macro row, where our validation-tuned booster matches
@@ -543,7 +551,7 @@ the corrigendum describes.
    correction is not the cause. The rebuilt macro panel (no stock-market
    group, few orders and inventories series), the smaller ensemble, and the
    input scaling for the gradients can contribute. The explanation is in the
-   report ("Which macro variables matter") and on the Deliverable 4 page of
+   report ("Macroeconomic Variable Importance") and on the Deliverable 4 page of
    the site.
 
 **Data and compute choices** (deliberate, not planned work):
@@ -554,9 +562,9 @@ the corrigendum describes.
   including a stock-market group). A hand-downloaded copy is not a substitute:
   it breaks the from-scratch `doit` build, and the 2019 vintage cannot cover
   the extension through 2024. The rebuilt panel likely contributes to gaps 2
-  and 6, and to the macro networks' part of gap 1; it cannot explain all of
-  gap 1, because the yields-only networks, which use no macro data, are also
-  below R1.
+  and 6, and to the part of gap 1 from the networks with macroeconomic
+  predictors; it cannot explain all of gap 1, because the forward-rate-only
+  networks, which use no macroeconomic data, are also below R1.
 - **Ensemble size:** we train 20 networks per model and average the best 5
   (`nMC=20`, `nAvg=5` in `src/settings.py`); the paper uses 100 and 10. This
   keeps training feasible, and all three committed forecast sets (both

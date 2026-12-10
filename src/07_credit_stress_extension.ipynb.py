@@ -191,9 +191,9 @@ rows = [
 ]  # fmt: skip
 pd.DataFrame(
     rows,
-    columns=["sample", "months", "count", "forward-rate network combination R2OOS (%)",
+    columns=["sample", "regime", "months", "forward-rate network combination R2OOS (%)",
              "PCA(10) R2OOS (%)", "difference (pp)"],
-).set_index(["sample", "months"])  # fmt: skip
+).set_index(["sample", "regime"])  # fmt: skip
 
 # %% tags=["remove-input"]
 md(
@@ -309,26 +309,25 @@ figure("stress_regression_ext.png")
 # stress indicator nor letting forward-rate coefficients vary across regimes
 # significantly improves the linear benchmark, and Test 1 is sensitive to the
 # definition of stress.
-#
-# Limitations:
-#
-# - Even in the extended sample, the stress months fall in few distinct
-#   episodes, and overlapping annual returns further reduce the effective
-#   number of independent observations.
-# - Test 1 is descriptive: no significance test for the difference across
-#   regimes was pre-registered.
-# - The results are conditional on the weaker performance of our replicated
-#   networks under the corrected timing (Deliverable 5).
-# - The matched-information comparison removes the difference in predictors,
-#   but the networks and PCA(10) still differ in regularization and
-#   ensembling as well as functional form, so their relative performance
-#   cannot be attributed to nonlinearity alone. That comparison was also
-#   added after the pre-registered tests and is a robustness check.
-# - The stress rule was selected with the same historical episodes it is
-#   evaluated against; the sensitivity grid limits but does not remove this.
 
 # %% tags=["remove-input"]
+# One cell for the whole list, so the power caveat (it needs the numbers) stays in it
 md(
+    "Limitations:\n\n"
+    "- Even in the extended sample, the stress months fall in few distinct "
+    "episodes, and overlapping annual returns further reduce the effective "
+    "number of independent observations.\n"
+    "- Test 1 is descriptive: no significance test for the difference across "
+    "regimes was pre-registered.\n"
+    "- The results are conditional on the weaker performance of our replicated "
+    "networks under the corrected timing (Deliverable 5).\n"
+    "- The matched-information comparison removes the difference in predictors, "
+    "but the networks and PCA(10) still differ in regularization and ensembling "
+    "as well as functional form, so their relative performance cannot be "
+    "attributed to nonlinearity alone. That comparison was also added after the "
+    "pre-registered tests and is a robustness check.\n"
+    "- The stress rule was selected with the same historical episodes it is "
+    "evaluated against; the sensitivity grid limits but does not remove this.\n"
     "- The null result of Test 2 should not be read as evidence of no effect: "
     f"with {N['CrisisNFlaggedOOS']} out-of-sample stress months in "
     f"{N['CrisisNRunsOOS']} episodes in the original sample "
