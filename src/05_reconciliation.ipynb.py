@@ -35,24 +35,27 @@ N = report_numbers()
 # %% [markdown]
 # ## 1. The answer
 #
-# The corrigendum changed one thing, the training window: at origin $t$ the
-# window must end 12 months earlier, because the last 11 annual returns in the
-# original window are not yet realized at $t$. Our pipeline runs both windows
-# on the same data and code (`BBT_NO_LOOKAHEAD`; files with a `_lookahead`
-# suffix use the original window).
+# The corrigendum revises the timing of the estimation window: at origin $t$
+# the window must end 12 months earlier, because the last 11 annual returns in
+# the original window are not yet realized at $t$. Our pipeline implements both
+# procedures on the same data and code (`BBT_NO_LOOKAHEAD`; files with a
+# `_lookahead` suffix use the original window), which isolates the effect of
+# this adjustment.
 
 # %% tags=["remove-input"]
 md(
     f"**Which numbers do we match?** Under the corrigendum's timing, our linear "
-    f"and tree models match Tables R1 and R2 within a median "
-    f"**{N['MedianGapLinCorr']} pp**, while our networks fall short by a median "
-    f"**{N['MedianGapNNCorr']} pp**. Under the original timing, both families "
-    f"match the original Tables 1 and 2 within a median **{N['MedianGapLinOrig']}** "
-    f"and **{N['MedianGapNNOrig']} pp**. Switching only the training window moves "
-    f"our results from the original tables to the corrected ones, which is the "
-    f"reconciliation the corrigendum describes. "
-    f"{N['NRowsWithinTolCorr']} of {N['NRowsCorr']} rows match the corrigendum "
-    f"within {N['ReplicationTolerance']} pp under its timing, and "
+    f"and tree models are within a median **{N['MedianGapLinCorr']} pp** of Tables "
+    f"R1 and R2, while our networks exhibit a larger median absolute discrepancy "
+    f"of **{N['MedianGapNNCorr']} pp** and lie below the published values in "
+    f"{N['NNBelowPaperCorr']} of {N['NNRowsCorr']} rows. Under the original timing, "
+    f"the corresponding discrepancies to the original Tables 1 and 2 are "
+    f"**{N['MedianGapLinOrig']}** and **{N['MedianGapNNOrig']} pp**. Switching only "
+    f"the training window moves our results from the original tables toward the "
+    f"corrected ones. The result is a **qualitative reconciliation rather than a "
+    f"complete numerical replication**: {N['NRowsWithinTolCorr']} of "
+    f"{N['NRowsCorr']} rows match the corrigendum within "
+    f"{N['ReplicationTolerance']} pp under its timing, and "
     f"{N['NRowsWithinTolOrig']} of {N['NRowsOrig']} match the original paper "
     f"under the original timing."
 )
@@ -66,7 +69,7 @@ md(
 r2_table("table1_r2oos_lookahead.csv")
 
 # %% [markdown]
-# ### Table 2: forward rates and macro variables, original timing
+# ### Table 2: forward rates and macroeconomic predictors, original timing
 
 # %% tags=["remove-input"]
 md(
@@ -83,7 +86,8 @@ r2_table("table2_r2oos_lookahead.csv")
 #
 # EW $R^2_{OOS}$ and the mean absolute gap (MAG, pp) over the six maturities:
 # the original timing against the original paper, and the corrigendum timing
-# against the corrigendum.
+# against the corrigendum. A row matches the published table when its MAG is
+# within the replication tolerance (bold in the report's table).
 
 # %%
 rec = read("reconciliation_r2oos.csv")
@@ -114,34 +118,43 @@ figure("reconciliation_scatter.png")
 # %% tags=["remove-input"]
 md(
     f"The networks are the rows that miss under the corrigendum timing: the "
-    f"{N['NNFwdNModels']} yields-only networks are on average {N['NNFwdMAG']} pp "
-    f"from Table R1 over the six maturities, and the macro networks "
-    f"{N['NNMacroMAG']} pp from Table R2. We explain this gap rather than close "
-    f"it, because we train {N['NNMC']} networks per model instead of the paper's "
-    "100 and did not retrain at the paper's size.\n\n"
-    f"- **The shortfall is systematic, not noise.** All {N['NNFwdNShortTwo']} of "
-    f"the {N['NNFwdNModels']} yields-only networks fall below R1 at the 2-year "
+    f"{N['NNFwdNModels']} forward-rate-only networks are on average "
+    f"{N['NNFwdMAG']} pp from Table R1 over the six maturities, and the networks "
+    f"with macroeconomic predictors {N['NNMacroMAG']} pp from Table R2. We "
+    f"document this gap rather than close it, because we train {N['NNMC']} "
+    "networks per model instead of the original ensemble size of 100 and did not "
+    "retrain at that size. Four empirical patterns emerge from the forecast "
+    "comparisons.\n\n"
+    f"- **The shortfall is systematic.** All {N['NNFwdNShortTwo']} of the "
+    f"{N['NNFwdNModels']} forward-rate-only networks fall below R1 at the 2-year "
     f"maturity, by {N['NNFwdShortTwoLow']} to {N['NNFwdShortTwoHigh']} pp, and the "
     f"gap shrinks with maturity to an average of {N['NNFwdGapTenMean']} pp at 10 "
-    "years. Seed noise moves a row by a few pp in either direction; it cannot "
-    "produce a shortfall that every network shares at every short maturity.\n"
-    "- **The macro panel is not the main cause.** The yields-only networks use no "
-    "macro data and still miss.\n"
+    "years. Seed noise at our ensemble size moves a row by a few pp in either "
+    "direction, so the systematic nature of the shortfall suggests that random "
+    "initialization alone is unlikely to explain it. Without repeated-seed "
+    "evidence at the original ensemble size, this remains suggestive.\n"
+    "- **The macroeconomic panel is not the main cause.** The forward-rate-only "
+    "networks use no macroeconomic data and still fall short. The rebuilt panel "
+    "may add to the larger gaps of the networks with macroeconomic predictors.\n"
     f"- **The timing correction is where the gap appears.** With the original "
     f"window, the same code and data match the original paper (median network "
     f"gap {N['MedianGapNNOrig']} pp). The shortfall appears only when the 11 most "
-    "recent, not-yet-realized returns leave the training window.\n"
-    "- **The leading candidate is the units of the targets.** With a fixed L1/L2 "
+    "recent, not-yet-realized returns leave the training window, which suggests "
+    "that those returns kept the short-maturity forecasts from overfitting. We "
+    "have not tested this directly.\n"
+    "- **One candidate explanation is the units of the targets.** With a fixed L1/L2 "
     "penalty grid, the units of the returns set how strongly the penalty bites, "
     "and the authors' code does not show which units they used. Training on "
     "decimal rather than percent returns (`BBT_NN_TARGET_SCALE`) brought the "
-    "yields-only networks close to R1 but made the hybrid networks much worse, so "
-    "percent remains the default."
+    "forward-rate-only networks close to R1 but made the hybrid networks much "
+    "worse, so percent remains the default.\n\n"
+    "Target scaling, ensemble construction, and regularization are therefore "
+    "candidate explanations for the remaining gap, not demonstrated causes."
 )
 
 # %% [markdown]
 # Our $R^2_{OOS}$ minus the corrigendum's, by maturity, for the single
-# yields-only networks:
+# forward-rate-only networks:
 
 # %%
 gaps = read("r2oos_vs_paper.csv")

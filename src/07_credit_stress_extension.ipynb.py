@@ -25,10 +25,12 @@
 # `docs_src/CRISIS_PREREG.md`. This page is the write-up:
 #
 # 1. Measuring credit-market stress
-# 2. Test 1: do the networks do relatively better during stress?
+# 2. Test 1: do the networks do relatively better during stress? (with a
+#    matched-information robustness check, not pre-registered)
 # 3. Test 2: does stress carry information beyond forward rates?
 # 4. Discussion and limitations
-# 5. Appendix: rule comparison, sensitivity grid, and drop-one checks
+# 5. Appendix: rule comparison, sensitivity grid, drop-one checks, and the
+#    matched-information table
 
 # %%
 import pandas as pd
@@ -68,8 +70,10 @@ md(
     "80th-percentile spread-level rule while classifying approximately "
     "one-quarter as many months as periods of stress, and it identifies all "
     "three episodes before the out-of-sample period. No forecast result "
-    "entered the choice, but the episode coverage is "
-    "not an independent validation, so Test 2 also reports a sensitivity grid."
+    "entered the choice, but the episode coverage is not an independent "
+    "validation of the chosen rule. The baseline is thus an economically "
+    "motivated, empirically calibrated indicator rather than an objectively "
+    "optimal rule, so Test 2 also reports a sensitivity grid."
 )
 
 # %%
@@ -128,8 +132,8 @@ md(
     f"{N['RegimeGapNormal']} pp in normal months to {N['RegimeGapStress']} pp in "
     f"stress months in the original sample, and from {N['RegimeExtGapNormal']} to "
     f"{N['RegimeExtGapStress']} pp in the extended sample. **But both models do "
-    "worse during credit stress**: the larger gap reflects a greater decline of "
-    "PCA(10), not better network forecasts.\n\n"
+    "worse during credit stress**, so for the pre-registered pair the larger gap "
+    "reflects a greater decline of PCA(10), not better network forecasts.\n\n"
     "**Is it one episode?** Dropping one stress episode at a time, the networks "
     f"still beat PCA(10), by {N['RegimeDropGapMin']} to {N['RegimeDropGapMax']} pp "
     f"in the original sample and {N['RegimeExtDropGapMin']} to "
@@ -144,7 +148,9 @@ md(
     f"{N['RegimeExtVixGapStress']} against {N['RegimeExtVixGapNormal']} pp in the "
     "extended sample; the safe-haven split differs across the two samples. The "
     "networks are relatively more resilient when credit spreads widen, but this "
-    "does not generalize to every definition of financial stress."
+    "does not generalize to every definition of financial stress. The regime "
+    "comparisons are descriptive: we do not test formally whether the stress and "
+    "normal differences are equal."
 )
 
 # %%
@@ -161,6 +167,60 @@ read("crisis_regime_r2oos.csv").set_index(["split", "regime", "model"]).round(1)
 
 # %%
 read("crisis_regime_r2oos_ext.csv").set_index(["split", "regime", "model"]).round(1)
+
+# %% [markdown]
+# ### Robustness: matched information sets (not pre-registered)
+#
+# The network combination above uses forward rates *and* macroeconomic
+# predictors, whereas PCA(10) uses forward rates only, so their relative
+# performance mixes functional form with information set. As a robustness
+# check added after the pre-registered tests, we repeat the split with the
+# equal-weighted combination of the forward-rate-only networks (Table R1), so
+# that both models use the same predictors.
+
+# %%
+rows = [
+    (f"{N['OOSStart']}-{N['SampleEnd']}", "Stress", N["RegimeFwdNStress"],
+     N["RegimeFwdNNStress"], N["RegimeFwdLinStress"], N["RegimeFwdGapStress"]),
+    ("", "Normal", N["RegimeFwdNNormal"], N["RegimeFwdNNNormal"], N["RegimeFwdLinNormal"],
+     N["RegimeFwdGapNormal"]),
+    (f"{N['OOSStart']}-{N['ExtLastOrigin']}", "Stress", N["RegimeExtFwdNStress"],
+     N["RegimeExtFwdNNStress"], N["RegimeExtFwdLinStress"], N["RegimeExtFwdGapStress"]),
+    ("", "Normal", N["RegimeExtFwdNNormal"], N["RegimeExtFwdNNNormal"], N["RegimeExtFwdLinNormal"],
+     N["RegimeExtFwdGapNormal"]),
+]  # fmt: skip
+pd.DataFrame(
+    rows,
+    columns=["sample", "months", "count", "forward-rate network combination R2OOS (%)",
+             "PCA(10) R2OOS (%)", "difference (pp)"],
+).set_index(["sample", "months"])  # fmt: skip
+
+# %% tags=["remove-input"]
+md(
+    "**The networks' relative advantage remains concentrated in stress months:** "
+    f"the difference in $R^2_{{OOS}}$ is {N['RegimeFwdGapStress']} pp in stress "
+    f"months against {N['RegimeFwdGapNormal']} pp in normal months in the original "
+    f"sample, and {N['RegimeExtFwdGapStress']} against {N['RegimeExtFwdGapNormal']} pp "
+    "in the extended sample. Unlike the pre-registered combination, the "
+    "forward-rate-only networks also do modestly *better* during stress, with an "
+    f"$R^2_{{OOS}}$ of {N['RegimeFwdNNStress']}% in stress months against "
+    f"{N['RegimeFwdNNNormal']}% in normal months in the original sample, and "
+    f"{N['RegimeExtFwdNNStress']}% against {N['RegimeExtFwdNNNormal']}% in the "
+    "extended sample. Their stress-month $R^2_{OOS}$ stays between "
+    f"{N['RegimeFwdDropNNMin']}% and {N['RegimeFwdDropNNMax']}% when any single "
+    "episode is excluded from the original sample. The deterioration of the "
+    "pre-registered combination during stress therefore appears to come from its "
+    "macroeconomic inputs rather than from the networks themselves, though the two "
+    "combinations also differ in architecture (the macroeconomic side includes the "
+    "hybrid networks). The improvement is small, and their $R^2_{OOS}$ in normal "
+    "months is close to zero.\n\n"
+    "With matched information sets, the VIX-based classification agrees with the "
+    f"credit-stress result (a difference of {N['RegimeFwdVixGapStress']} pp in "
+    f"stress months against {N['RegimeFwdVixGapNormal']} pp in normal months in the "
+    "original sample), whereas the safe-haven classification still shows the "
+    "larger difference in normal months. The appendix table has every split for "
+    "both samples."
+)
 
 # %% [markdown]
 # ## 3. Test 2: incremental predictive content of credit stress
@@ -180,7 +240,8 @@ read("crisis_regime_r2oos_ext.csv").set_index(["split", "regime", "model"]).roun
 
 # %% tags=["remove-input"]
 md(
-    "**Result: no.** Over the "
+    "**Result: no statistically significant evidence that the indicator helps.** "
+    "Over the "
     f"{N['StressNMonths']} out-of-sample months, adding the indicator to PCA(10) "
     f"changes $R^2_{{OOS}}$ by **{N['StressRtwoVsNullMain']} pp** "
     f"($p = {N['StressCWpMain']}$), and adding it to PCA(3) by "
@@ -241,11 +302,13 @@ figure("stress_regression_ext.png")
 #
 # Taken together, credit-market conditions matter for the *relative*
 # performance of bond-return models, but there is little evidence of
-# predictive content beyond forward rates. The networks' larger advantage in
-# stress reflects a greater deterioration of PCA(10), not better network
-# forecasts. Neither adding a stress indicator nor letting forward-rate
-# coefficients vary across regimes significantly improves the linear
-# benchmark, and Test 1 is sensitive to the definition of stress.
+# predictive content beyond forward rates. For the pre-registered pair, the
+# networks' larger advantage in stress reflects a greater deterioration of
+# PCA(10), not better network forecasts; with matched information sets, the
+# forward-rate-only networks improve modestly during stress. Neither adding a
+# stress indicator nor letting forward-rate coefficients vary across regimes
+# significantly improves the linear benchmark, and Test 1 is sensitive to the
+# definition of stress.
 #
 # Limitations:
 #
@@ -256,11 +319,22 @@ figure("stress_regression_ext.png")
 #   regimes was pre-registered.
 # - The results are conditional on the weaker performance of our replicated
 #   networks under the corrected timing (Deliverable 5).
-# - The networks and PCA(10) differ in both functional form and information
-#   set, so their relative performance cannot be attributed to nonlinearity
-#   alone.
+# - The matched-information comparison removes the difference in predictors,
+#   but the networks and PCA(10) still differ in regularization and
+#   ensembling as well as functional form, so their relative performance
+#   cannot be attributed to nonlinearity alone. That comparison was also
+#   added after the pre-registered tests and is a robustness check.
 # - The stress rule was selected with the same historical episodes it is
 #   evaluated against; the sensitivity grid limits but does not remove this.
+
+# %% tags=["remove-input"]
+md(
+    "- The null result of Test 2 should not be read as evidence of no effect: "
+    f"with {N['CrisisNFlaggedOOS']} out-of-sample stress months in "
+    f"{N['CrisisNRunsOOS']} episodes in the original sample "
+    f"({N['RegimeExtNStress']} in {N['RegimeExtNRuns']} through {N['ExtEnd']}), "
+    "the test has limited power to detect a modest improvement."
+)
 
 # %% [markdown]
 # ## 5. Appendix
@@ -287,3 +361,13 @@ read("crisis_sensitivity_grid.csv").round(3)
 
 # %%
 read("crisis_regime_drop_one_both.csv").set_index(["sample", "episode excluded"]).round(1)
+
+# %% [markdown]
+# ### Test 1 with matched information sets (not pre-registered)
+#
+# The forward-rate-only network combination against PCA(10), equal-weighted
+# portfolio, on identical evaluation dates and without re-estimation; every
+# split, both samples.
+
+# %%
+read("crisis_regime_matched_both.csv").set_index(["sample", "split", "regime"]).round(1)
