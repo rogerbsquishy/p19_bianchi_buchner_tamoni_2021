@@ -21,7 +21,7 @@ path = "_output/01_data_panel.ipynb"
 
 [notebooks.02_out_of_sample_r2]
 name = "2. Out-of-sample R2 by maturity and method"
-description = "Deliverable 2. Tables R1 and R2 (corrigendum timing) against the Cochrane-Piazzesi and yields-only benchmarks, our rows against the published ones, and Figure R1."
+description = "Deliverable 2. Tables R1 and R2 (corrigendum timing) against the Cochrane-Piazzesi and forward-rate-only benchmarks, our rows against the published ones, and Figure R1."
 path = "_output/02_out_of_sample_r2.ipynb"
 
 [notebooks.03_economic_value]
@@ -30,7 +30,7 @@ description = "Deliverable 3. Certainty-equivalent gains (Tables R3 and 5, Panel
 path = "_output/03_economic_value.ipynb"
 
 [notebooks.04_variable_importance]
-name = "4. Variable importance: which macro groups matter"
+name = "4. Macroeconomic variable importance"
 description = "Deliverable 4. Figure 5, our group ranking against the paper's findings, and why the rankings differ."
 path = "_output/04_variable_importance.ipynb"
 

@@ -30,19 +30,20 @@ extended sample, because MZMSL was discontinued in 2021) against the paper's
   leaving 109.
 
 Two things this does not measure, because they need the 2019 file: which of the
-metadata's series are among the paper's 128, and how later revisions changed
-the values of the series we share. The rebuild serves today's revised data for
-the whole sample, including 1971-2017, so even the paper-window values differ
-from the paper's by every revision made since 2019. The `vintage` column of
-`_data/fred_md_tcodes.parquet` records the day the panel was pulled. The
-forecast caches were trained on the rebuilt panel, so adding the 2019 file
+metadata's series are among the paper's 128, and how later revisions changed the
+values of the series we share. The rebuild serves the latest available revised
+observations for the whole sample, including 1971-2017, so even the paper-window
+values differ from the paper's by every revision made since 2019. The `vintage`
+column of `_data/fred_md_tcodes.parquet` records the day the panel was pulled.
+The forecast caches were trained on the rebuilt panel, so adding the 2019 file
 would require retraining.
 
-**Macro publication lag.** Macro data for month *t* is used at the forecast
-origin at the end of month *t*, with no delay; FRED-MD publishes month *t* early
-in month *t+1*. Our predictors therefore carry a mild look-ahead of up to about
-a month. A lagged version was not run because it would require retraining every
-network, so the effect is untested.
+**Macroeconomic publication lag.** Macroeconomic data for month *t* is used at
+the forecast origin at the end of month *t*, with no delay; FRED-MD publishes
+month *t* early in month *t+1*. Our macroeconomic predictors can therefore be up
+to one month ahead of what a forecaster would have had. A lagged version was not
+run because it would require retraining every network, so the effect is
+untested.
 
 Raw downloads go to `_data/` and are never committed. The only committed
 data are the out-of-sample forecasts in `data_manual/forecasts/`, which take

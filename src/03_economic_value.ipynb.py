@@ -41,9 +41,10 @@ N = report_numbers()
 # using each model's forecast. The covariance is the Thornton-Valente
 # exponentially weighted estimate of past forecast errors, and weights are
 # winsorized to $[-1, 2]$. The certainty-equivalent return (CER) gain is
-# measured against an investor who uses the historical mean, annualized, in
-# percent. The rows are the paper's: the best network, the group-ensemble
-# network, and the two network combinations.
+# measured against an investor who uses the historical mean (the
+# expectations-hypothesis, or EH, investor), annualized, in percent. The rows
+# are the paper's: the best network, the group-ensemble network, and the two
+# network combinations.
 
 # %% [markdown]
 # ## 2. CER gains, corrigendum timing (compare Table R3, Panel A)
@@ -61,7 +62,11 @@ md(
     f"Under the original timing our group-ensemble network gives a 10-year CER "
     f"gain of **{N['EnsemCERTenOursOrig']}%** against the published "
     f"**{N['EnsemCERTenPaperOrig']}%**; under the corrigendum timing the same "
-    f"network gives **{N['EnsemCERTenOursCorr']}%**."
+    f"network gives **{N['EnsemCERTenOursCorr']}%**. Estimation timing therefore "
+    "affects investor welfare as well as forecast accuracy. These are theoretical "
+    "certainty-equivalent gains: they ignore transaction costs and rebalancing "
+    "frictions and use the information set described in Deliverable 1, so they "
+    "are not the performance of an implementable trading strategy."
 )
 
 # %%
@@ -92,7 +97,9 @@ md(
     f"({N['AllVariantMoveOrig']} pp under the original timing) and reorders the "
     f"models.\n\n"
     "We therefore treat the 10-year column as the replicated result and the "
-    "multivariate column as not replicated."
+    "multivariate column as not replicated. We do not compute Panel B (power "
+    "utility): its solution is in the paper's Internet Appendix D.1, which we do "
+    "not have, and with the weights at their bounds it would have the same problem."
 )
 
 # %%

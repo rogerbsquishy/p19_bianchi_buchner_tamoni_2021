@@ -9,7 +9,7 @@ Overview) and a section of the report.
    factors (forward rates), and the macro panel, with a summary table and a
    coverage figure. *Done.*
 2. **Out-of-sample R².** Tables 1/R1 and 2/R2 by maturity and method, against
-   the Cochrane-Piazzesi and yields-only benchmarks. *Done; the networks are
+   the Cochrane-Piazzesi and forward-rate-only benchmarks. *Done; the networks are
    below the corrigendum's values under its timing (goal 5).*
 3. **Economic value.** Certainty-equivalent gains and Sharpe ratios for a
    mean-variance bond investor (Tables 5/R3, Panel A, and 6). *Done for the
@@ -20,7 +20,8 @@ Overview) and a section of the report.
 5. **Reconciliation with the corrigendum.** Which published numbers the
    pipeline matches, and why. *Done: the original timing matches the original
    paper, the corrected timing matches the corrigendum except for the
-   networks.*
+   networks, so the reconciliation is qualitative rather than a complete
+   numerical replication.*
 6. **Update.** Extend the sample through the latest data, including the 2022
    bond drawdown. *Done: origins through 2024:12, the last whose 12-month
    return is observed in the Liu-Wu data.*

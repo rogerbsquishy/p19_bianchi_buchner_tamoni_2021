@@ -12,7 +12,7 @@
 # ---
 
 # %% [markdown]
-# # Deliverable 4: Which macro variables the models use
+# # Deliverable 4: Macroeconomic variable importance
 #
 # **Task.** Replicate the variable-importance evidence: which macro groups the
 # models actually use.

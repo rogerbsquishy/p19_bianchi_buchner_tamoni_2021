@@ -27,6 +27,7 @@
 # 3. The macro panel by group, against the paper's
 # 4. The coverage figure
 # 5. Data validation against an independent yield curve
+# 6. Information timing: what a forecast could have known
 #
 # Every number in the text is read from the pipeline's outputs, the same
 # values the LaTeX report (`reports/bbt_report.pdf`) prints.
@@ -48,7 +49,7 @@ fwd, xr, macro = data["forwards"], data["excess_returns"], data["macro"]
 # the one-year forward rates $f^{(1)}_t, \dots, f^{(10)}_t$ from the Liu-Wu
 # zero-coupon curve, as in the paper. The targets are the 12-month excess log
 # returns $rx^{(n)}_{t+12}$ on 2-, 3-, 4-, 5-, 7-, and 10-year zero-coupon
-# bonds (percent). The macro predictors are FRED-MD series after the
+# bonds (percent). The macroeconomic predictors are FRED-MD series after the
 # McCracken-Ng stationarity transformations.
 
 # %% tags=["remove-input"]
@@ -88,7 +89,17 @@ read("data_summary_returns.csv", index_col=[0, 1]).round(3)
 # rejects automated requests), so the panel is rebuilt series by series from
 # FRED. The stock-market group and most orders and inventories series are
 # not on FRED with full history. The project overview's *Data sources* page
-# explains the rebuild.
+# explains the rebuild. FRED serves only the latest revised observations, so
+# the rebuilt panel uses them for the whole sample, including 1971-2017,
+# rather than the 2019 vintage the paper uses; without that vintage we cannot
+# separately quantify the effect of the revisions.
+
+# %% tags=["remove-input"]
+md(
+    "The paper reports 128 series in total, but the group counts it lists, shown "
+    f"here, sum to {N['NMacroPaper']}; the coverage check in the validation table "
+    "below compares our count with the total of 128."
+)
 
 # %%
 read("data_summary_macro.csv", index_col=0)
@@ -133,3 +144,27 @@ figure("validation_yield_reconciliation.png")
 
 # %%
 read("validation_checks_ext.csv")
+
+# %% [markdown]
+# ## 6. Information timing
+#
+# Three timing issues can give a forecast information that was not available
+# at its origin:
+#
+# - **Target leakage** arises from training on annual returns that are not
+#   yet realized at the origin. This is the error the corrigendum corrects,
+#   and every result under the corrigendum timing is free of it
+#   (Deliverable 5).
+# - **Publication lag** arises because macroeconomic data for month $t$ enter
+#   the forecast made at the end of month $t$, although FRED-MD publishes them
+#   early in month $t+1$. Our macroeconomic predictors can therefore be up to
+#   one month ahead of what a forecaster would have had.
+# - **Revision bias** arises because the rebuilt panel holds revised values
+#   rather than those first published.
+#
+# Although the corrected estimation procedure eliminates leakage from
+# unrealized holding-period returns, the reconstructed macroeconomic panel is
+# not a strictly real-time information set, because of publication lags and
+# later revisions. A publication-lag-adjusted specification is not evaluated,
+# because it would require re-estimating every neural network, so the size of
+# these two effects is unknown. Both concern the macroeconomic predictors only.

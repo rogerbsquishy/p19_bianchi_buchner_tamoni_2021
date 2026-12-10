@@ -25,7 +25,8 @@
 # 1. Why the extended sample ends in 2024:12
 # 2. Five windows of forecast origins
 # 3. Forward rates only (Table R1, extended)
-# 4. Forward rates and macro variables (Table R2, extended): the year 2020
+# 4. Forward rates and macroeconomic predictors (Table R2, extended): the year
+#    2020
 # 5. **The 2022 bond drawdown**
 # 6. Economic value on the extended sample
 
@@ -54,11 +55,16 @@ md(
     f"so the last origin whose 12-month return is observed is {N['ExtLastOrigin']}. "
     "The extended "
     "sample therefore covers the whole 2022 drawdown and its recovery.\n\n"
-    "**Macro data.** The extension uses the same panel rebuilt from FRED as the "
-    "replication, which holds today's revised values. One series that FRED "
+    "**Macroeconomic data.** The extension uses the same panel rebuilt from FRED "
+    "as the replication, which holds the latest available revised observations "
+    "for the whole sample, including 1971-2017. The paper uses the 2019 FRED-MD "
+    "vintage, which ends in early 2019 and could not cover the extension, so the "
+    "effect of the revisions cannot be quantified separately. One series that FRED "
     "discontinued in 2021 (`MZMSL`) is dropped, so the extended panel has one "
-    "series fewer. The networks were re-estimated on the University of Chicago "
-    "RCC Midway cluster (a SLURM batch job), and the forecasts are committed in "
+    "series fewer. Parallelized estimation on the University of Chicago RCC "
+    "Midway cluster, submitted as SLURM batch jobs, reduced the time to "
+    "re-estimate every model on the extended sample from over 24 hours on local "
+    "hardware to approximately 30 minutes; the forecasts are committed in "
     "`data_manual/forecasts/oos_forecasts_ext/`."
 )
 
@@ -109,7 +115,7 @@ md(
 r2_table("table1_r2oos_ext.csv")
 
 # %% [markdown]
-# ## 4. Forward rates and macro variables (Table R2, extended): the year 2020
+# ## 4. Forward rates and macroeconomic predictors (Table R2, extended): the year 2020
 
 # %% tags=["remove-input"]
 md(
@@ -118,8 +124,8 @@ md(
     f"historical mean, {N['ExtTwoSignifA']} of them significantly. Over the full "
     f"extended sample only {N['ExtTwoPositiveB']} do, and the network combination "
     f"falls from {N['ExtNNMacroEWA']}% to {N['ExtNNMacroEWB']}%, and to "
-    f"{N['ExtNNMacroEWD']}% after 2017. After the 2020 macro shock the macro "
-    f"models extrapolate: **{N['ExtNPeakOverHundred']} models forecast a 10-year "
+    f"{N['ExtNNMacroEWD']}% after 2017. After the 2020 macroeconomic shock the "
+    f"models with macroeconomic predictors extrapolate: **{N['ExtNPeakOverHundred']} models forecast a 10-year "
     f"excess return above 100%** at least once in 2020, and the Ludvigson-Ng "
     f"factor model (`{N['ExtPeakModel']}`) forecasts {N['ExtPeakValue']}% in a "
     f"single month. Without the 2020 origins (window E), {N['ExtTwoPositiveE']} "
@@ -130,9 +136,13 @@ md(
     f"cause the fall: its network combination has an $R^2_{{OOS}}$ of "
     f"{N['ExtNNMacroEWC']}%.\n\n"
     "Leaving out 2020 is a check, not a result: the 2020 forecasts are real "
-    "out-of-sample forecasts, and in them the macro networks fail. The corrected "
-    "result for the macro networks holds in the replication's months and outside "
-    "2020, but not through the 2020 macro shock."
+    "out-of-sample forecasts, and in them the networks with macroeconomic "
+    "predictors fail. The corrected result for those networks holds in the "
+    "replication's months and outside 2020, but not through the 2020 macroeconomic "
+    "shock. More broadly, the deterioration in predictive performance during the "
+    "extended sample raises questions about the stability of historically "
+    "estimated relationships between forward rates, macroeconomic conditions, and "
+    "subsequent bond excess returns."
 )
 
 # %%
@@ -183,9 +193,10 @@ md(
     f"10-year excess return of {N['DDBenchTen']}% on average in window F, and only "
     f"{N['DDOneNegMean']} of the {N['DDOneModels']} forward-rate models "
     f"({N['DDOneNegMeanModels']}) and "
-    f"{N['DDTwoNegMean']} of the {N['DDTwoModels']} macro models forecast a "
+    f"{N['DDTwoNegMean']} of the {N['DDTwoModels']} models with macroeconomic "
+    "predictors forecast a "
     f"negative average. The network combinations forecast {N['DDNNFwdMeanTen']}% "
-    f"(forward rates) and {N['DDNNMacroMeanTen']}% (with macro variables), the "
+    f"(forward rates) and {N['DDNNMacroMeanTen']}% (with macroeconomic predictors), the "
     f"Cochrane-Piazzesi regression {N['DDCPMeanTen']}%.\n\n"
     f"**But relative to the historical mean, the models do better in the "
     f"drawdown, not worse.** Most forecast a lower return than the historical "
@@ -240,7 +251,7 @@ cer[(cer["assets"] == "10y") & (cer["forecasts"] != "delta")].pivot_table(
 
 # %% tags=["remove-input"]
 md(
-    f"The 10-year CER gain of the network combination with macro variables is "
+    f"The 10-year CER gain of the network combination with macroeconomic predictors is "
     f"{N['ExtCERNNMacroA']}% in A, {N['ExtCERNNMacroB']}% in B, "
     f"{N['ExtCERNNMacroD']}% in D and {N['ExtCERNNMacroE']}% in E; from forward "
     f"rates only it is {N['ExtCERNNFwdA']}% in A, {N['ExtCERNNFwdB']}% in B and "
