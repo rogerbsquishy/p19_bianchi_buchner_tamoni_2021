@@ -21,35 +21,104 @@
 \input{\outdir/report_numbers.tex}
 
 \title{Bond Risk Premiums with Machine Learning:\\A Replication of \citet{bianchi2021bond}}
-\author{Lance Emry \and Ivy Chan \and Luke Harris \and Samuel Garcia Villar}
+\author{Ivy Chan \and Lance Emry \and Samuel Garcia Villar \and Luke Harris}
 \date{FINM 32800 Final Project, Group P19\\[0.3em]\today}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We rebuild the dataset of \citet{bianchi2021bond} from its original sources and
-reproduce the out-of-sample forecasts of Treasury excess returns by penalized
-regressions, trees, and neural networks. The paper's corrigendum
-\citep{bianchi2021corrigendum} changed one thing, the training window, and our
-pipeline runs both versions. Under the corrigendum's timing, our linear and
-tree models match Tables R1 and R2 within a median \MedianGapLinCorr{}
-percentage points (pp) of out-of-sample $R^2$, while our networks fall short by
-a median \MedianGapNNCorr{} pp. Under the original timing, both families match
-the original Tables 1 and 2 within a median \MedianGapLinOrig{} and
-\MedianGapNNOrig{} pp. Switching only the training window therefore moves our
-results from the original tables to the corrected ones, which is the
-reconciliation the corrigendum describes.
+We replicate \citet{bianchi2021bond} by reconstructing their underlying
+dataset and evaluating the out-of-sample predictability of Treasury
+excess returns using penalized regressions, regression trees, and
+neural networks. Implementing both the original and corrected
+estimation procedures described in \citet{bianchi2021corrigendum},
+we isolate the effect of the training-window correction on predictive
+performance. Under the corrected timing, linear and tree-based models
+exhibit a median absolute discrepancy of \MedianGapLinCorr{}
+percentage points (pp) in out-of-sample $R^2$ relative to the published
+estimates, while neural networks exhibit a larger discrepancy of
+\MedianGapNNCorr{} pp. Under the original timing, the corresponding
+discrepancies are \MedianGapLinOrig{} and \MedianGapNNOrig{} pp,
+respectively. We further examine the economic value of return
+forecasts and extend the out-of-sample evaluation to forecast origins
+through December 2024, finding that models incorporating macroeconomic
+predictors experience substantial deterioration around the COVID-19
+shock. Finally, we investigate whether credit market stress explains
+the relative predictive advantage of neural networks and provides
+incremental information beyond forward rates. The networks' predictive
+advantage over the linear benchmark is greater during periods of
+credit stress, primarily reflecting deterioration in the benchmark
+under the pre-registered specifications. A matched-information
+robustness check (not pre-registered), however, reveals modest improvements in the
+predictive accuracy of forward-rate-only neural networks during stress
+periods. We find no statistically significant evidence that credit
+stress provides incremental predictive information beyond forward
+rates.
+Our findings highlight the importance of estimation timing, data
+availability, and benchmark selection in assessing machine learning
+applications to bond risk premiums.
 \end{abstract}
 
-\section{Data}
+\section{Introduction}
+\label{sec:intro}
+
+Whether excess returns on Treasury bonds are predictable matters for term
+structure models, for the transmission of monetary policy, and for investors
+who allocate between bonds and cash. Under the expectations hypothesis with
+constant term premiums, expected excess bond returns are constant, leaving no
+scope for predictors to forecast time variation in expected returns. A long
+literature finds otherwise: forward rates \citep{cochrane2005bond} and
+macroeconomic factors \citep{ludvigson2009macro} predict annual excess returns,
+which points to time-varying risk premiums.
+
+\citet{bianchi2021bond} ask whether machine learning improves these forecasts.
+They find large out-of-sample gains from neural networks, especially when
+forward rates are combined with a large panel of macroeconomic predictors, and
+substantial economic value for a mean-variance investor. Their corrigendum
+\citep{bianchi2021corrigendum} revises the estimation window: the original
+procedure trained on annual returns that were not yet realized at the forecast
+origin. With the corrected window, the gains of the networks shrink.
+
+We make four contributions. First, we reconstruct the dataset from public
+sources with a reproducible pipeline and validate it against an independent
+yield curve and against its defining identities
+(Sections~\ref{sec:data}--\ref{sec:validation}). Second, we implement the
+original and the corrected estimation windows on the same data and code, which
+isolates the effect of the correction on forecast accuracy, economic value,
+and variable importance
+(Sections~\ref{sec:r2}--\ref{sec:importance}). Third, we extend the
+out-of-sample evaluation to forecast origins through December 2024, whose
+returns are realized through December 2025, a period that includes the
+COVID-19 shock and the 2022 bond drawdown (Section~\ref{sec:update}). Fourth,
+we test, with a pre-registered design, whether credit market stress explains
+the relative performance of the networks and whether it carries predictive
+information beyond forward rates (Section~\ref{sec:extension}).
+
+Switching only the training window moves our results from the original tables
+toward the corrected ones, a qualitative reconciliation of the two papers.
+Under the corrected timing, our linear and tree models are within a median
+\MedianGapLinCorr{} pp of the published out-of-sample $R^2$, while our neural
+networks exhibit a larger median absolute discrepancy of \MedianGapNNCorr{} pp
+and lie below the published values in \NNBelowPaperCorr{} of
+\NNRowsCorr{} rows. The correction also lowers
+economic value: the 10-year certainty-equivalent gain of the group-ensemble
+network falls from \EnsemCERTenOursOrig\% to \EnsemCERTenOursCorr\%. In the
+extended sample, models with macroeconomic predictors break down around the
+2020 shock, while the ranking of the forward-rate models is stable. Finally,
+the networks' advantage over the linear benchmark is larger during credit
+stress, but we find no statistically significant evidence that credit stress
+provides incremental predictive information beyond forward rates. Section~\ref{sec:conclusion} concludes.
+
+\section{Data and Sample Construction}
+\label{sec:data}
 
 Forecast origins run monthly from \SampleStart{} to \SampleEnd{}; the target is
 the 12-month excess log return on 2-, 3-, 4-, 5-, 7-, and 10-year zero-coupon
 bonds, so returns are realized through one year after the last origin.
 Out-of-sample forecasts start at the \OOSStart{} origin. Forward rates and
 excess returns come from the \citet{liu2021reconstructing} zero-coupon curve,
-as in the paper. The macro predictors are the FRED-MD panel of
+as in the paper. The macroeconomic predictors are the FRED-MD panel of
 \citet{mccracken2016fred}. The FRED-MD vintage files cannot be obtained by
 script: the St.\ Louis Fed's file server rejects automated downloads. We
 therefore rebuild the panel series by series from FRED, and every result in
@@ -60,15 +129,28 @@ series are not available on FRED with full history. We do not substitute a
 copy saved by hand: the pipeline must rebuild everything from scratch, which a
 hand-downloaded file breaks, and the 2019 vintage ends in early 2019, so it
 could not cover the extended sample through 2024 anyway. FRED serves only the
-latest, revised data, so the rebuilt panel uses today's values for the whole
-sample, including 1971--2017, rather than the 2019 vintage the paper uses. We could not measure how much these revisions matter
-without the 2019 file, so we document the gap instead.
+latest available revised observations, so the rebuilt panel uses them for
+the whole sample, including 1971--2017, rather than the 2019 vintage the paper
+uses. In the absence of the original 2019 vintage, we cannot separately
+quantify the effect of historical data revisions on replication performance.
 
-A related timing caveat: macro data for month $t$ is used at the forecast
-origin at the end of month $t$, with no publication lag. In real time FRED-MD
-values for month $t$ appear early in month $t+1$, so our macro predictors
-carry a mild look-ahead of up to about a month. We did not test a lagged
-version, because that would require retraining every network.
+\paragraph{Information timing.} Three timing issues can give a forecast
+information that was not available at its origin. \emph{Target leakage}
+arises from training on annual returns that are not yet realized at the
+origin; this is the error the corrigendum corrects, and every result under the
+corrigendum timing is free of it (Section~\ref{sec:reconciliation}).
+\emph{Publication lag} arises because macroeconomic data for month $t$ enter
+the forecast made at the end of month $t$, although FRED-MD publishes them
+early in month $t+1$; our macroeconomic predictors can therefore be up to one
+month ahead of what a forecaster would have had. \emph{Revision bias} arises
+because the rebuilt panel holds revised values rather than those first
+published. Although the corrected estimation procedure eliminates leakage
+associated with unrealized holding-period returns, the reconstructed
+macroeconomic panel does not constitute a strictly real-time information set
+because of publication lags and subsequent data revisions. A
+publication-lag-adjusted specification is not evaluated because it would
+require re-estimating every neural network, so the size of these two effects
+is unknown. Both concern the macroeconomic predictors only.
 
 \begin{table}[H]
 \centering\small
@@ -81,10 +163,13 @@ almost identical to those from the GSW curve (correlation of at least
 
 \begin{table}[H]
 \centering\small
-\caption{Macro series per McCracken--Ng group. Our rebuilt panel has
+\caption{Macroeconomic series per McCracken--Ng group. Our rebuilt panel has
 \NMacroOurs{} series against the paper's \NMacroPaper{}: the stock-market
 group and most orders and inventories series are missing, which matters for
-the group-ensemble networks and the variable-importance results.}
+the group-ensemble networks and the variable-importance results. The paper
+reports 128 series in total, but the group counts it lists, shown here, sum to
+\NMacroPaper{}; the coverage check in Table~\ref{tab:validation} compares our
+count with the total of 128.}
 \input{\outdir/data_summary_macro.tex}
 \end{table}
 
@@ -98,6 +183,7 @@ but most consumption, orders, and inventories series start only in the early
 \end{figure}
 
 \section{Data Validation}
+\label{sec:validation}
 
 Before any model is estimated, the pipeline checks the data against an
 independent source, against identities, and for plausibility and coverage
@@ -112,6 +198,7 @@ there are \NValidationFlags{} flags, both about the size of the macro panel.
 independently fitted GSW curve to within \MaxYieldGapBp{} basis points on
 average at every maturity from 1 to 10 years, and our stored forward rates and
 excess returns satisfy their defining identities exactly.}
+\label{tab:validation}
 \resizebox{\textwidth}{!}{\input{\outdir/validation_checks.tex}}
 \end{table}
 
@@ -124,11 +211,16 @@ mid-1980s and at the 10-year maturity, and by only a few basis points since
 from the two curves lie on the 45-degree line.}
 \end{figure}
 
-\section{Out-of-Sample $R^2$}
+\section{Out-of-Sample Predictive Performance}
+\label{sec:r2}
 
 $R^2_{OOS}$ compares each model's squared forecast errors with those of the
-historical mean. Stars mark the one-sided \citet{clark2007approximately}
-test and are shown only when $R^2_{OOS}>0$. A row \emph{matches} the paper if
+historical mean; a negative value means that the model's squared errors exceed
+the benchmark's. Stars mark the one-sided \citet{clark2007approximately} test
+of equal predictive accuracy against the historical mean, with Newey--West
+standard errors (12 lags) to account for the overlap of the 12-month returns:
+one, two, and three stars denote $p$-values below 0.10, 0.05, and 0.01, and
+stars are shown only when $R^2_{OOS}>0$. A row \emph{matches} the paper if
 its mean absolute gap to the published row over the six maturities is at most
 \ReplicationTolerance{} pp; the unit tests in
 \texttt{src/test\_replication\_vs\_paper.py} enforce this and list the rows
@@ -136,26 +228,45 @@ that do not yet match.
 
 Each neural network is an ensemble. For every model we train \NNMC{}
 networks from different random seeds and average the \NNAvg{} with the lowest
-validation loss at each forecast origin; the paper trains 100 and averages 10.
-The smaller ensemble keeps training feasible (every network is re-estimated at
-each of the \NOrigins{} forecast origins of the paper sample, and the
-\NOriginsExt{} of the extended sample), and network $R^2_{OOS}$ moves by a few
-percentage points between training runs at this size.
+validation loss at each forecast origin; the original ensemble size is 100
+networks, of which 10 are averaged. The smaller ensemble keeps training
+feasible (every network is re-estimated at each of the \NOrigins{} forecast
+origins of the paper sample, and the \NOriginsExt{} of the extended sample),
+and network $R^2_{OOS}$ moves by a few percentage points between training runs
+at this size.
+
+Tables~\ref{tab:r1}--\ref{tab:r2-orig} report the results. Under the
+corrigendum timing, the linear models and tree ensembles are close to the
+published values, while the networks fall short
+(Tables~\ref{tab:r1} and~\ref{tab:r2-macro}). Under the original timing, the
+networks also match the original paper (Tables~\ref{tab:r1-orig}
+and~\ref{tab:r2-orig}). Many models have a negative $R^2_{OOS}$ under the
+corrected timing, most strikingly PCA(10), the \citet{cochrane2005bond}
+regression on all ten forward rates. Forward rates are highly persistent and
+nearly collinear, so an unrestricted regression on all of them fits noise in
+the estimation window, whereas shrinkage, fewer components, and averaging
+across networks trade some bias for lower variance; predictive relationships
+may also be unstable over time. These are plausible mechanisms, not
+independently established explanations.
 
 \begin{table}[H]
 \centering\small
 \caption{Out-of-sample $R^2$ (\%) from forward rates only, corrigendum timing
 (compare Table R1). PCA, PLS, and penalized regressions are close to the
-published values; the networks fall below them (Table~\ref{tab:rec}).}
+published values; the networks fall below them (Table~\ref{tab:rec}). Stars:
+one-sided Clark--West $p$-value below 0.10 (*), 0.05 (**), and 0.01 (***),
+shown only when $R^2_{OOS}>0$.}
+\label{tab:r1}
 \resizebox{\textwidth}{!}{\input{\outdir/table1_r2oos.tex}}
 \end{table}
 
 \begin{table}[H]
 \centering\small
-\caption{Out-of-sample $R^2$ (\%) from forward rates and macro variables,
-corrigendum timing (compare Table R2). The tree ensembles and the lasso and
-elastic net on forward rates are close to R2, but the hybrid and
-group-ensemble networks fall well short of R2's double-digit $R^2_{OOS}$.}
+\caption{Out-of-sample $R^2$ (\%) from forward rates and macroeconomic
+predictors, corrigendum timing (compare Table R2). The tree ensembles and the
+lasso and elastic net on forward rates are close to R2, but the hybrid and
+group-ensemble networks fall well short of R2's double-digit $R^2_{OOS}$.
+Stars as in Table~\ref{tab:r1}.}
 \label{tab:r2-macro}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos.tex}}
 \end{table}
@@ -165,25 +276,34 @@ group-ensemble networks fall well short of R2's double-digit $R^2_{OOS}$.}
 \caption{Out-of-sample $R^2$ (\%) from forward rates only, original
 (look-ahead) timing (compare the original Table 1). With the original
 training window, every network has a positive EW $R^2_{OOS}$, as in the paper,
-while the random forest and extreme trees fall short of it.}
+while the random forest and extreme trees fall short of it. Stars as in
+Table~\ref{tab:r1}.}
+\label{tab:r1-orig}
 \resizebox{\textwidth}{!}{\input{\outdir/table1_r2oos_lookahead.tex}}
 \end{table}
 
 \begin{table}[H]
 \centering\small
-\caption{Out-of-sample $R^2$ (\%) from forward rates and macro variables,
-original (look-ahead) timing (compare the original Table 2). Our 32-16-8
-hybrid network reaches an EW $R^2_{OOS}$ of \HybridEWOursOrig\% against the
-published \HybridEWPaperOrig\%.}
+\caption{Out-of-sample $R^2$ (\%) from forward rates and macroeconomic
+predictors, original (look-ahead) timing (compare the original Table 2). Our
+32-16-8 hybrid network reaches an EW $R^2_{OOS}$ of \HybridEWOursOrig\%
+against the published \HybridEWPaperOrig\%. Stars as in Table~\ref{tab:r1}.}
+\label{tab:r2-orig}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_lookahead.tex}}
 \end{table}
 
 \section{Reconciliation with the Corrigendum}
+\label{sec:reconciliation}
 
-The corrigendum's correction is that the training window at origin $t$ must
-end 12 months earlier, because the last 11 annual returns in the original
-window are not yet realized at $t$. Our pipeline runs both windows on the same
-data and code.
+The corrigendum revises the timing of the estimation window: at origin $t$,
+the training window must end 12 months earlier, because the last 11 annual
+returns in the original window are not yet realized at $t$. Our replication
+implements both procedures on the same data and code, which isolates the
+effect of this adjustment. The result is a qualitative reconciliation rather
+than a complete numerical replication: \NRowsWithinTolCorr{} of \NRowsCorr{}
+rows match the corrigendum within \ReplicationTolerance{} pp under its timing,
+and \NRowsWithinTolOrig{} of \NRowsOrig{} match the original paper under the
+original timing (Table~\ref{tab:rec}).
 
 \begin{table}[H]
 \centering\small
@@ -192,7 +312,9 @@ gap (MAG) over maturities. \NRowsWithinTolCorr{} of \NRowsCorr{} rows match
 the corrigendum within \ReplicationTolerance{} pp under its timing, and
 \NRowsWithinTolOrig{} of \NRowsOrig{} match the original paper under the
 original timing; the misses are concentrated in the networks under the
-corrigendum timing and in ridge regressions with macro data.}
+corrigendum timing and in ridge regressions with macroeconomic data. MAG values
+in bold are within the \ReplicationTolerance{} pp tolerance, so the row matches
+the published table.}
 \label{tab:rec}
 % Scale to fit both the text width and most of the page height
 \adjustbox{max width=\textwidth, max totalheight=0.85\textheight}{\input{\outdir/reconciliation_r2oos.tex}}
@@ -200,43 +322,49 @@ corrigendum timing and in ridge regressions with macro data.}
 
 \paragraph{Why the networks fall short under the corrigendum timing.}
 The networks are the rows that miss under the corrigendum timing: the
-\NNFwdNModels{} yields-only networks are on average \NNFwdMAG{} pp from
-Table R1 over the six maturities, and the macro networks \NNMacroMAG{} pp from
-Table R2. We explain this gap rather than close it, because we train
-\NNMC{} networks per model instead of the paper's 100 and did not retrain at
-the paper's size. The cached forecasts show four things.
+\NNFwdNModels{} forward-rate-only networks are on average \NNFwdMAG{} pp from
+Table R1 over the six maturities, and the networks with macroeconomic
+predictors \NNMacroMAG{} pp from Table R2. We document this gap rather than
+close it, because we train \NNMC{} networks per model instead of the original
+ensemble size of 100 and did not retrain at that size. Four empirical
+patterns emerge from the forecast comparisons.
 \begin{itemize}
-\item \textbf{The shortfall is systematic, not noise.} All
-\NNFwdNShortTwo{} of the \NNFwdNModels{} yields-only networks fall below R1
-at the 2-year maturity, by \NNFwdShortTwoLow{} to \NNFwdShortTwoHigh{} pp,
-and the gap shrinks with maturity to an average of \NNFwdGapTenMean{} pp at
-10 years. Seed noise at our ensemble size moves a row by a few pp in either
-direction; it cannot produce a shortfall that every network shares at every
-short maturity.
-\item \textbf{The macro panel is not the main cause.} The yields-only
-networks use no macro data and still miss. The rebuilt panel may add to the
-larger gaps of the macro networks.
+\item \textbf{The shortfall is systematic.} All \NNFwdNShortTwo{} of the
+\NNFwdNModels{} forward-rate-only networks fall below R1 at the 2-year
+maturity, by \NNFwdShortTwoLow{} to \NNFwdShortTwoHigh{} pp, and the gap
+shrinks with maturity to an average of \NNFwdGapTenMean{} pp at 10 years.
+Seed noise at our ensemble size moves a row by a few pp in either direction,
+so the systematic nature of the shortfall suggests that random initialization
+alone is unlikely to explain the replication discrepancy. Without
+repeated-seed evidence at the original ensemble size, this remains
+suggestive.
+\item \textbf{The macroeconomic panel is not the main cause.} The
+forward-rate-only networks use no macroeconomic data and still fall short.
+The rebuilt panel may add to the larger gaps of the networks with
+macroeconomic predictors.
 \item \textbf{The timing correction is where the gap appears.} With the
 original training window, the same code and data match the original paper
 (median network gap \MedianGapNNOrig{} pp). The shortfall appears only when
 the 11 most recent, not-yet-realized returns leave the training window, which
 suggests that those returns kept the short-maturity forecasts from
 overfitting. We have not tested this directly.
-\item \textbf{The leading candidate is the units of the targets.} With a
-fixed L1/L2 penalty grid, the units of the returns set how strongly the
+\item \textbf{One candidate explanation is the units of the targets.} With
+a fixed L1/L2 penalty grid, the units of the returns set how strongly the
 penalty bites, and the authors' code does not show which units they used.
 Training on decimal rather than percent returns
-(\texttt{BBT\_NN\_TARGET\_SCALE}) brought the yields-only networks close to
-R1 but made the hybrid networks much worse, so percent remains the default.
+(\texttt{BBT\_NN\_TARGET\_SCALE}) brought the forward-rate-only networks close
+to R1 but made the hybrid networks much worse, so percent remains the default.
 \end{itemize}
+Target scaling, ensemble construction, and regularization are therefore
+candidate explanations for the remaining gap, not demonstrated causes.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/reconciliation_scatter.png}
 \caption{Our $R^2_{OOS}$ against the published value, every row and maturity,
 one panel per timing. Most points lie near the 45-degree line; the outliers
-are ridge and PLS with macro data under the original timing and yields-only
-gradient boosting under the corrigendum timing.}
+are ridge and PLS with macroeconomic data under the original timing and
+forward-rate-only gradient boosting under the corrigendum timing.}
 \end{figure}
 
 \begin{figure}[H]
@@ -249,13 +377,24 @@ in a few episodes rather than steadily.}
 \label{fig:sse}
 \end{figure}
 
-\section{Economic Value}
+\section{Economic Value of Return Predictability}
+\label{sec:econ}
 
 A mean-variance investor with risk aversion $\gamma=5$ allocates between the
 bond and the one-year rate using each model's forecast, with the
 \citet{thornton2012out} covariance estimate and weights winsorized to
 $[-1,2]$. The certainty-equivalent return (CER) is measured against an
-investor who uses the historical mean.
+investor who uses the historical mean (the expectations-hypothesis, or EH,
+investor).
+
+Estimation timing affects investor welfare as well as forecast accuracy. The
+group-ensemble network's 10-year CER gain is \EnsemCERTenOursOrig\% under the
+original timing, against the published \EnsemCERTenPaperOrig\%, and
+\EnsemCERTenOursCorr\% under the corrigendum timing. These are theoretical
+certainty-equivalent gains: they ignore transaction costs and rebalancing
+frictions and use the information set described in
+Section~\ref{sec:data}, so they are not the performance of an implementable
+trading strategy.
 
 \begin{table}[H]
 \centering\small
@@ -302,7 +441,7 @@ multivariate CERs by up to \AllVariantMoveCorr{} pp (\AllVariantMoveOrig{} pp
 under the original timing) and reorders the models.
 \end{itemize}
 We therefore treat the 10-year column as the replicated result and the
-multivariate column as not replicated. We did not compute Panel B (power
+multivariate column as not replicated. We do not compute Panel B (power
 utility): its solution is in the paper's Internet Appendix D.1, which we do
 not have, and with the weights at their bounds it would have the same
 problem.
@@ -330,7 +469,8 @@ when a bond investor most wants them.}
 \input{\outdir/table6_sharpe.tex}
 \end{table}
 
-\section{Which Macro Variables Matter}
+\section{Macroeconomic Variable Importance}
+\label{sec:importance}
 
 \begin{figure}[H]
 \centering
@@ -389,7 +529,8 @@ contribute:
   this exercise, and a different choice can reorder groups.
 \end{itemize}
 
-\section{Update}
+\section{Extended-Sample Analysis}
+\label{sec:update}
 
 The update extends the sample through the latest Liu--Wu data, which now
 include the 2022 bond drawdown. The extended sample has forecast origins
@@ -400,24 +541,23 @@ tables in this report stay on the original sample. Section~\ref{sec:drawdown}
 scores every model on the 2022 drawdown, and the extension below runs both of
 its tests on both samples.
 
-There are two reasons that our analysis ends in 2024:12, almost 2 years ago. First,
-the forward rates are compared to realized one-year excess returns measured a year 
-later. So, if this were the only restrition, the 
-latest we could do with this restriction is 2025:11, one year before the publishing 
-of this report. The second limitation is that the Liu-Wu data that is used as a 
-yield curve for our analysis has not been updated. Right now, 
-the latest data we have is 2025:12, so a year before then at 2024:12. 
+The extended sample terminates in 2024:12 because of the 12-month forecast
+horizon and the availability of the underlying yield-curve data. Each forecast
+is evaluated against the excess return over the following 12 months, and the
+Liu--Wu data currently end in \ExtReturnsEnd{}, so \ExtEnd{} is the last origin whose
+return is realized.
 
-To train our models on the extended data, we prepared a SLURM script and 
-submitted the job to the RCC Midway cluster. What would have taken over a 
-day to run on our computer was completed in 30 minutes as a batch job.
+Parallelized estimation on the RCC Midway cluster, submitted as SLURM batch
+jobs, reduced the time to re-estimate every model on the extended sample from
+over 24 hours on local hardware to approximately 30 minutes.
 
 \textbf{Macro data vintage.} The extended sample does not use a separate
 vintage of the macro panel. Both the replication and the extension use the one
-panel we rebuilt from FRED on 2026-12-08, which holds today's revised values
-for the whole sample, including 1971--2017. The paper uses the 2019 FRED-MD
-vintage, which ends in early 2019 and could not cover the extension, and we
-could not measure how much the revisions matter. The extended panel has 109
+panel we rebuilt from FRED on December 8, 2026, which holds the latest
+available revised observations for the whole sample, including 1971--2017.
+The paper uses the 2019 FRED-MD vintage, which ends in early 2019 and could
+not cover the extension, so the effect of the revisions cannot be quantified
+separately. The extended panel has 109
 series against 110 in the replication, because one series that FRED
 discontinued in 2021 (\texttt{MZMSL}) is dropped.
 
@@ -435,7 +575,7 @@ forecasts behind the tables above.
 \item[B] \textbf{Extended.} 1989:01--\ExtLastOrigin{}, \ExtNOriginsB{} origins.
 \item[C] \textbf{Extended, cut to the replication's months.} The extended
 forecasts from window A's origins. The extension drops one macro series and
-re-estimates the networks with new seeds, so macro models and networks differ
+re-estimates the networks with new seeds, so models with macroeconomic predictors and networks differ
 from A on these months. Models that use only forward rates and no seeds
 forecast identically in A and C, which a unit test checks. C is therefore the
 like-for-like comparison with A.
@@ -468,13 +608,13 @@ $\ExtNNFwdEWB$\% in B, and $\ExtNNFwdEWD$\% in the post-publication months, wher
 the best model is \ExtOneBestD{} ($\ExtOneBestEWD$\%) and the networks fall behind
 the tree ensembles.
 
-\paragraph{Forward rates and macro variables (Table R2).} Here the extension
+\paragraph{Forward rates and macroeconomic predictors (Table R2).} Here the extension
 changes the result, and the reason is the year 2020. In window A,
 \ExtTwoPositiveA{} of the \ExtTwoModels{} rows beat the historical mean,
 \ExtTwoSignifA{} of them significantly. Over the full extended sample only
 \ExtTwoPositiveB{} do, and the network combination falls from
 $\ExtNNMacroEWA$\% to $\ExtNNMacroEWB$\%, and to $\ExtNNMacroEWD$\% after 2017. After
-the 2020 macro shock the macro models extrapolate: \ExtNPeakOverHundred{}
+the 2020 macroeconomic shock the models with macroeconomic predictors extrapolate: \ExtNPeakOverHundred{}
 models forecast a 10-year excess return above 100\% at least once in 2020, and
 the Ludvigson--Ng factor model (\texttt{\ExtPeakModel{}}) forecasts
 \ExtPeakValue\% in a single month. A few such origins decide those rows. Without
@@ -490,7 +630,10 @@ Leaving out 2020 is a check, not a result. The 2020 forecasts are real
 out-of-sample forecasts that an investor would have made, and in them the
 macro networks fail. The corrected result for the macro networks therefore
 holds in the replication's months and outside 2020, but not through the 2020
-macro shock.
+macro shock. More broadly, the deterioration in predictive performance during
+the extended sample raises questions about the stability of historically
+estimated relationships between forward rates, macroeconomic conditions, and
+subsequent bond excess returns.
 
 \begin{table}[H]
 \centering\small
@@ -505,8 +648,8 @@ one-sided $p$-value.}
 \begin{table}[H]
 \centering\small
 \caption{Extended sample, 1989:01--\ExtLastOrigin{}: out-of-sample $R^2$ (\%)
-from forward rates and macro variables, corrigendum timing (compare
-Table~\ref{tab:r2-macro}). The very negative rows are the macro models that
+from forward rates and macroeconomic predictors, corrigendum timing (compare
+Table~\ref{tab:r2-macro}). The very negative rows are the models with macroeconomic predictors that
 extrapolate in 2020.}
 \label{tab:ext-r2}
 \resizebox{\textwidth}{!}{\input{\outdir/table2_r2oos_ext.tex}}
@@ -531,7 +674,7 @@ $R^2_{OOS}$ in the table.}
 \end{table}
 
 \paragraph{Economic value.} The 10-year certainty-equivalent return (CER) gain
-of the equal-weighted network combination with macro variables is
+of the equal-weighted network combination with macroeconomic predictors is
 $\ExtCERNNMacroA$\% in A, $\ExtCERNNMacroB$\% in B, $\ExtCERNNMacroD$\% in D and
 $\ExtCERNNMacroE$\% in E; from forward rates only it is $\ExtCERNNFwdA$\% in A,
 $\ExtCERNNFwdB$\% in B and $\ExtCERNNFwdD$\% in D. The CER falls much less than the
@@ -590,10 +733,10 @@ equal-weighted portfolio).
 Almost no model foresaw the drawdown. The historical mean forecasts a 10-year
 excess return of $\DDBenchTen$\% on average in window F, and only
 \DDOneNegMean{} of the \DDOneModels{} forward-rate models (\DDOneNegMeanModels)
-and \DDTwoNegMean{} of the \DDTwoModels{} macro models forecast a negative
+and \DDTwoNegMean{} of the \DDTwoModels{} models with macroeconomic predictors forecast a negative
 average. The network
 combinations forecast $\DDNNFwdMeanTen$\% (forward rates) and
-$\DDNNMacroMeanTen$\% (with macro variables), the Cochrane--Piazzesi
+$\DDNNMacroMeanTen$\% (with macroeconomic predictors), the Cochrane--Piazzesi
 regression $\DDCPMeanTen$\%. But most models forecast a lower return than the
 historical mean (\DDOneBelowBench{} of \DDOneModels{} in Table~R1 and
 \DDTwoBelowBench{} of \DDTwoModels{} in Table~R2), so relative to it they do
@@ -605,7 +748,7 @@ positive EW $R^2_{OOS}$ in window F, against \DDOnePositiveD{} and
 \DDTwoBetterThanD{} rows score higher in window F than over
 \ExtPostStart{}--\ExtLastOrigin{}. The
 best are \DDOneBest{} in Table~R1 ($\DDOneBestEW$\%) and \DDTwoBest{} in
-Table~R2 ($\DDTwoBestEW$\%). The network combination with macro variables has an EW
+Table~R2 ($\DDTwoBestEW$\%). The network combination with macroeconomic predictors has an EW
 $R^2_{OOS}$ of $\DDNNMacroEW$\% in window F against $\DDNNMacroEWD$\% over
 \ExtPostStart{}--\ExtLastOrigin{}. The same holds for economic value: the 10-year CER gain of that
 combination is $\DDCERNNMacroF$\% in window F against $\DDCERNNMacroD$\% over
@@ -643,6 +786,7 @@ forecast (\%) in window F, every row of Tables R1 and R2. The realized
 \end{table}
 
 \section{Extension: Credit Stress and Bond Return Predictability}
+\label{sec:extension}
 
 \citet{bianchi2021bond} document that the predictive gains of neural networks
 are concentrated in relatively few episodes (Figure~\ref{fig:sse}) and that the economic
@@ -650,26 +794,26 @@ value of bond return forecasts is particularly pronounced during recessions
 (Table~\ref{tab:sharpe}). We investigate whether these findings extend to periods
 of credit market stress, which may reflect changes in risk appetite, liquidity
 conditions, and demand for safe assets outside recessions. To this end, we
-construct a credit-stress indicator and conduct two empirical tests. Test~1 
-examines whether the relative predictive performance of neural networks 
-varies with credit market conditions. Test~2 examines whether credit stress 
-contains incremental predictive information beyond forward rates. Both tests 
+construct a credit-stress indicator and conduct two empirical tests. Test~1
+examines whether the relative predictive performance of neural networks
+varies with credit market conditions. Test~2 examines whether credit stress
+contains incremental predictive information beyond forward rates. Both tests
 were specified prior to implementation (\texttt{docs\_src/CRISIS\_PREREG.md}).
 
 \subsection{Measuring credit market stress}
 \label{sec:flag}
 
 We measure credit market stress using the spread between Moody's Baa corporate
-bond yield and the 10-year Treasury yield (FRED \texttt{BAA10YM}). Rather than 
-conditioning on the level of credit spreads, we focus on changes therein to 
-distinguish abrupt deteriorations in credit market conditions from persistently 
-elevated levels of credit risk. We classify month $t$ as a period of credit 
-stress if the three-month change in the spread exceeds its expanding 90th 
-percentile, computed using observations through month $t$, with a minimum of 
-120 three-month changes. By construction, the threshold depends only on current 
-and past spread observations, thereby avoiding look-ahead bias in the 
-classification rule. The resulting indicator classifies \CrisisFlagSharePct\% of 
-months between 1971 and 2025 as periods of credit stress 
+bond yield and the 10-year Treasury yield (FRED \texttt{BAA10YM}). Rather than
+conditioning on the level of credit spreads, we focus on changes therein to
+distinguish abrupt deteriorations in credit market conditions from persistently
+elevated levels of credit risk. We classify month $t$ as a period of credit
+stress if the three-month change in the spread exceeds its expanding 90th
+percentile, computed using observations through month $t$, with a minimum of
+120 three-month changes. By construction, the threshold depends only on current
+and past spread observations, thereby avoiding look-ahead bias in the
+classification rule. The resulting indicator classifies \CrisisFlagSharePct\% of
+months between 1971 and 2025 as periods of credit stress
 (Figure~\ref{fig:crisis-measure}).
 
 Table~\ref{tab:rules} in Appendix~\ref{app:extension} compares
@@ -681,6 +825,8 @@ stress. It also identifies all three episodes preceding the
 out-of-sample evaluation period. Although no forecast results enter
 the selection of the indicator, the historical episode coverage is
 not an independent validation of the selected specification.
+The baseline is thus an economically motivated, empirically
+calibrated indicator rather than an objectively optimal rule.
 Accordingly, Test~2 considers a sensitivity grid combining one-,
 three-, and six-month spread changes with the 85th, 90th, and 95th
 percentiles.
@@ -696,9 +842,8 @@ indicator captures financial disruptions beyond contractions in
 economic activity. Consistent with this interpretation, the VIX
 averages \CrisisVIXFlagged{} during stress months, compared with
 \CrisisVIXOther{} during normal months from 1990 onward
-(Table~\ref{tab:crisis-validation}). Importantly, the indicator is
-designed to identify prevailing credit market stress rather than
-anticipate its onset.
+(Table~\ref{tab:crisis-validation}). Importantly, the indicator
+identifies credit market stress as it unfolds rather than anticipating it.
 
 \begin{figure}[H]
 \centering
@@ -720,6 +865,15 @@ line denotes the beginning of the out-of-sample evaluation period.}
 \caption{Historical stress episodes identified by the credit-stress indicator.}
 \label{tab:crisis-episodes}
 \resizebox{\textwidth}{!}{\input{\outdir/crisis_episodes.tex}}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} Episodes were listed before any rule was run. The
+indicator uses a change over several months, so it turns on after stress
+has begun: \emph{Yes} means that the indicator was on while stress was
+under way, not that it predicted the episode.
+\end{minipage}
 \end{table}
 
 \begin{table}[H]
@@ -727,6 +881,15 @@ line denotes the beginning of the out-of-sample evaluation period.}
 \caption{Validation of the credit-stress indicator against the VIX and NBER recessions.}
 \label{tab:crisis-validation}
 \input{\outdir/crisis_validation.tex}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} The VIX (FRED \texttt{VIXCLS}) starts in 1990,
+so the VIX rows cover 1990 onward. This is a consistency check rather than
+a validation: the indicator and the VIX both rise in periods of market
+stress.
+\end{minipage}
 \end{table}
 \subsection{Test~1: bond return predictability across financial regimes}
 \label{sec:test1}
@@ -746,7 +909,7 @@ Before conducting Test~1, we investigate the replication gap under
 the corrected estimation procedure, as specified in the
 pre-registration. Our network combination achieves an EW
 $R^2_{OOS}$ of \NNCombEWOursCorr\%, compared with the published
-\NNCombEWPaperCorr\%. The gap persists across the yields-only
+\NNCombEWPaperCorr\%. The gap persists across the forward-rate-only
 network specifications, particularly at the two-year maturity,
 suggesting that differences in random initialization and the
 macroeconomic panel do not fully explain the discrepancy.
@@ -779,9 +942,9 @@ $R^2_{OOS}$ increases from $\RegimeGapNormal$ pp in normal months
 to $\RegimeGapStress$ pp in stress months. In the extended sample,
 the corresponding differences are $\RegimeExtGapNormal$ and
 $\RegimeExtGapStress$ pp. However, both models perform worse during
-credit stress. The larger gap reflects a greater decline in the
-performance of PCA(10), rather than an improvement in the
-predictive performance of the networks.
+credit stress, so for the pre-registered pair the larger gap reflects a
+greater decline in the performance of PCA(10) rather than an improvement
+in the predictive performance of the networks.
 
 Table~\ref{tab:drop-one} examines whether these results are driven
 by individual stress episodes. The networks continue to outperform
@@ -789,29 +952,57 @@ PCA(10) after excluding any single episode, with differences in
 $R^2_{OOS}$ ranging from \RegimeDropGapMin{} to
 \RegimeDropGapMax{} pp in the original sample and from
 \RegimeExtDropGapMin{} to \RegimeExtDropGapMax{} pp in the extended
-sample. Although the relative ranking of the models is robust to these 
-exclusions, the magnitude of the networks' advantage remains sensitive to 
-individual episodes. Absolute predictive performance is particularly sensitive 
-to the COVID-19 shock: excluding \RegimeExtDropNNMaxRun{} (COVID-19) increases 
+sample. Although the relative ranking of the models is robust to these
+exclusions, the magnitude of the networks' advantage remains sensitive to
+individual episodes. Absolute predictive performance is particularly sensitive
+to the COVID-19 shock: excluding \RegimeExtDropNNMaxRun{} (COVID-19) increases
 the networks' $R^2_{OOS}$ from $\RegimeExtNNStress$\% to
 $\RegimeExtDropNNMax$\% during stress months in the extended sample.
+
+The network combination in Table~\ref{tab:regimes} uses forward rates and
+macroeconomic predictors, whereas PCA(10) uses forward rates only, so their
+relative performance mixes functional form with information set. As a
+robustness check that was not pre-registered, we repeat the split with the
+equal-weighted combination of the forward-rate-only networks
+(Table~\ref{tab:r1}), so that both models use the same predictors
+(Table~\ref{tab:matched}). The networks' relative advantage remains
+concentrated in stress months: the difference in $R^2_{OOS}$ is
+$\RegimeFwdGapStress$ pp in stress months against $\RegimeFwdGapNormal$ pp in
+normal months in the original sample, and $\RegimeExtFwdGapStress$ against
+$\RegimeExtFwdGapNormal$ pp in the extended sample. Unlike the pre-registered
+combination, the forward-rate-only networks also perform modestly better
+during stress, with an $R^2_{OOS}$ of $\RegimeFwdNNStress$\% in stress months
+against $\RegimeFwdNNNormal$\% in normal months in the original sample, and
+$\RegimeExtFwdNNStress$\% against $\RegimeExtFwdNNNormal$\% in the extended
+sample. Their stress-month $R^2_{OOS}$ stays between $\RegimeFwdDropNNMin$\%
+and $\RegimeFwdDropNNMax$\% when any single episode is excluded from the
+original sample. The deterioration of the pre-registered combination during
+stress therefore appears to come from its macroeconomic inputs rather than
+from the networks themselves. The improvement is small, however, and their
+$R^2_{OOS}$ in normal months is close to zero.
 
 The alternative regime definitions yield mixed results
 (Figure~\ref{fig:regimes}). Under the VIX-based classification,
 the networks' relative advantage is smaller during stress months
 in the original sample and becomes negative in the extended sample.
 The safe-haven classification also produces different results
-across the two samples. Thus, while the networks are relatively
-more resilient during periods of credit spread widening, this
-finding does not generalize across all definitions of financial
-stress. In Test~2, we examine whether incorporating credit stress
+across the two samples. With matched information sets, the VIX-based
+classification agrees with the credit-stress result (a difference of
+$\RegimeFwdVixGapStress$ pp in stress months against
+$\RegimeFwdVixGapNormal$ pp in normal months in the original sample),
+whereas the safe-haven classification still shows the larger difference
+in normal months. Thus, while the networks are relatively more resilient
+during periods of credit spread widening, this finding does not
+generalize across all definitions of financial stress. The regime
+comparisons in Test~1 are descriptive: we do not test formally whether
+the stress and normal differences are equal. In Test~2, we examine whether incorporating credit stress
 directly into the linear model improves its predictive performance.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{\outdir/crisis_regime_r2oos.png}
 \caption{Test~1: out-of-sample bond return predictability across
-financial regimes. (a) Original sample, \OOSStart{}--\SampleEnd{}. 
+financial regimes. (a) Original sample, \OOSStart{}--\SampleEnd{}.
 (b) Extended sample, \OOSStart{}--2024:12.}
 \label{fig:regimes}
 \end{figure}
@@ -839,8 +1030,9 @@ information beyond recessions. Since NBER recession dates are
 announced retrospectively, this comparison gives the recession
 dummy an informational advantage.
 
-Adding the credit-stress indicator does not improve the predictive
-performance of the linear benchmark. Over the \StressNMonths{}
+We find no statistically significant evidence that adding the
+credit-stress indicator improves the predictive performance of the
+linear benchmark. Over the \StressNMonths{}
 out-of-sample months, adding the indicator to PCA(10) changes
 $R^2_{OOS}$ by $\StressRtwoVsNullMain$ pp ($p=\StressCWpMain$),
 while adding it to PCA(3) changes $R^2_{OOS}$ by
@@ -914,6 +1106,20 @@ credit-stress coefficients ($\gamma$) for the equal-weighted
 portfolio.}
 \label{tab:stress-coef}
 \resizebox{\textwidth}{!}{\input{\outdir/stress_regression_both.tex}}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} $\Delta R^2_{OOS}$ is the $R^2_{OOS}$ of the model
+with the credit-stress indicator minus that of the same regression without
+it, in pp, for the equal-weighted portfolio; positive values mean that the
+indicator improves the forecasts. CW $p$ is the one-sided Clark--West
+$p$-value of the same comparison (Newey--West, 12 lags). $\gamma$ is the
+indicator's estimated coefficient in pp of annual excess return, averaged
+over forecast origins; the interaction model has no comparable coefficient.
+NBER recession dates are announced with a delay, which favours the
+recession dummy.
+\end{minipage}
 \end{table}
 
 \subsection{Discussion and limitations}
@@ -921,10 +1127,12 @@ portfolio.}
 Taken together, the two tests suggest that credit market conditions
 are relevant to the relative performance of bond return forecasting
 models, but provide little evidence of incremental predictive
-content beyond forward rates. The networks' larger relative
-advantage during credit stress reflects a greater deterioration
-in the performance of PCA(10), rather than an improvement in
-their own predictive performance. Neither adding a credit-stress
+content beyond forward rates. For the pre-registered pair, the
+networks' larger relative advantage during credit stress reflects a
+greater deterioration in the performance of PCA(10) rather than an
+improvement in their own predictive performance; with matched
+information sets, the forward-rate-only networks improve modestly
+during stress. Neither adding a credit-stress
 indicator nor allowing forward-rate coefficients to vary across
 regimes significantly improves the linear benchmark. Moreover,
 the results of Test~1 are sensitive to alternative definitions
@@ -938,17 +1146,66 @@ of independent observations. Test~1 remains descriptive, as no
 significance test for differences across regimes was pre-registered.
 The results are also conditional on the weaker predictive
 performance of our replicated networks under the corrected timing.
-Since the networks and PCA(10) differ in both functional form and
-information sets, we cannot attribute their relative performance
-solely to nonlinearities. Finally, the credit-stress specification
+The matched-information comparison removes the difference in
+predictors, but the networks and PCA(10) still differ in
+regularization and ensembling as well as functional form, so their
+relative performance cannot be attributed solely to nonlinearities;
+that comparison was also added after the pre-registered tests and is
+a robustness check. The null result of Test~2 should not be read as
+evidence of no effect: with \CrisisNFlaggedOOS{} out-of-sample stress
+months in \CrisisNRunsOOS{} episodes in the original sample
+(\RegimeExtNStress{} in \RegimeExtNRuns{} through \ExtEnd{}), the test has
+limited power to
+detect a modest improvement. Finally, the credit-stress specification
 was selected using the same historical episodes against which it
 is evaluated (Table~\ref{tab:rules}). Although the sensitivity
 analysis examines dependence on the selected specification,
 it does not eliminate this limitation.
 
+\section{Conclusion}
+\label{sec:conclusion}
+
+This study replicates and extends \citet{bianchi2021bond} through a
+reproducible pipeline that constructs Treasury excess returns from public
+data, estimates the machine learning forecasts, and evaluates their
+statistical and economic performance.
+
+Our replication demonstrates the importance of estimation timing in assessing
+bond return predictability. Implementing the original and corrected training
+windows within a common framework qualitatively reconciles the original
+publication with its corrigendum. Many specifications are close to the
+published estimates, but discrepancies remain, particularly among the neural
+networks under the corrected timing. Differences in macroeconomic data
+vintages, ensemble size, target scaling, and regularization are potential
+contributors to these discrepancies.
+
+The extended sample shows that predictive performance is sensitive to
+changing financial conditions: the models with macroeconomic predictors break
+down around the 2020 shock, while the 2022 drawdown, although severe, is not
+where the models lose to the historical mean. Our credit-stress investigation
+finds that the networks' relative advantage over the linear benchmark is
+larger during credit stress. For the pre-registered specification, this
+advantage primarily reflects a deterioration of the linear benchmark; with
+matched information sets, the forward-rate-only networks also improve
+modestly during stress. We find no statistically significant evidence that
+credit stress provides incremental predictive information beyond forward
+rates.
+
+Taken together, these findings suggest that the apparent advantages of machine
+learning in forecasting bond risk premiums depend not only on model
+flexibility, but also on the information available at the forecast origin, the
+stability of historical predictive relationships, and the choice of benchmark.
+More broadly, our results demonstrate that conclusions about the statistical
+and economic value of financial forecasts can be sensitive to seemingly minor
+implementation decisions. Transparent, reproducible, and temporally consistent
+research pipelines are therefore essential to distinguishing genuine predictive
+improvements from artifacts of empirical design.
+
+\clearpage
 \bibliographystyle{jpe}
 \bibliography{bibliography}
 
+\clearpage
 \appendix
 \section{Additional Results for the Extension}
 \label{app:extension}
@@ -959,30 +1216,37 @@ their ability to identify periods of financial stress
 (Section~\ref{sec:flag}). Table~\ref{tab:drop-one} examines
 the sensitivity of Test~1 to individual credit-stress episodes
 by sequentially excluding each episode from the out-of-sample
-evaluation (Section~\ref{sec:test1}).
+evaluation (Section~\ref{sec:test1}). Table~\ref{tab:matched} repeats
+Test~1 with matched information sets, comparing the forward-rate-only
+network combination with PCA(10) (Section~\ref{sec:test1}).
 
 \begin{table}[H]
 \centering\small
 \caption{Comparison of alternative credit-stress indicators.}
 \label{tab:rules}
-\resizebox{\textwidth}{!}{\input{\outdir/crisis_rule_summary.tex}}
+\adjustbox{max width=\textwidth}{\input{\outdir/crisis_rule_summary.tex}}
 
 \vspace{0.5em}
 \begin{minipage}{\textwidth}
 \footnotesize
 \textit{Note:} The first row reports the baseline specification.
-Recession overlap is the percentage of stress months that coincide
-with NBER recessions. OOS stress months reports the number of
-stress months in the original out-of-sample period, with the number
-of contiguous episodes in parentheses. Historical episodes
-(Table~\ref{tab:crisis-episodes}) were specified prior to evaluating
-the candidate rules. Since episode coverage informed the selection
-of the baseline specification, it does not constitute independent
-validation. VIX is the average VIX in stress months (1990 onward).
-Pre-1989 episodes repeats the episode check using only the years
-before 1989 (n/a: no data before then). The Chicago Fed NFCI is
-re-estimated every week, so its past values change; it is a
-robustness check only.
+Unless stated otherwise, rules apply to the Baa--Treasury spread:
+\emph{level} is the spread itself, \emph{change} its change over the
+stated horizon, and \emph{5-year z-score} its deviation from the
+trailing five-year mean in standard deviations; percentiles (pct.)
+are expanding. Stress (\%) is the percentage of months classified as
+stress, and Recession (\%) the percentage of stress months that
+coincide with NBER recessions. VIX is the average VIX in stress months
+(1990 onward); the VIX rules start in 1990. OOS months reports the
+number of stress months in the original out-of-sample period, with the
+number of contiguous episodes in parentheses. Episodes is the number of
+historical episodes identified (Table~\ref{tab:crisis-episodes}); the
+episodes were specified prior to evaluating the candidate rules, but
+since episode coverage informed the selection of the baseline
+specification, it does not constitute independent validation.
+Pre-1989 repeats the episode check using only the years before 1989
+(n/a: no data before then). The Chicago Fed NFCI is re-estimated every
+week, so its past values change; it is a robustness check only.
 \end{minipage}
 \end{table}
 
@@ -1001,6 +1265,26 @@ historical mean for the equal-weighted portfolio. Each row
 excludes one contiguous credit-stress episode from the evaluation
 sample without re-estimating either model. The difference is
 reported in pp.
+\end{minipage}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\caption{Test~1 with matched information sets: the forward-rate-only
+network combination against PCA(10).}
+\label{tab:matched}
+\resizebox{\textwidth}{!}{\input{\outdir/crisis_regime_matched_both.tex}}
+
+\vspace{0.5em}
+\begin{minipage}{\textwidth}
+\footnotesize
+\textit{Note:} $R^2_{OOS}$ (\%) is computed relative to the historical
+mean for the equal-weighted portfolio, on identical evaluation dates for
+both models and without re-estimation. The network combination is the
+equal-weighted combination of the forward-rate-only networks
+(Table~\ref{tab:r1}), so both models use forward rates only. This
+comparison was not pre-registered and is a robustness check. The
+difference is reported in pp.
 \end{minipage}
 \end{table}
 

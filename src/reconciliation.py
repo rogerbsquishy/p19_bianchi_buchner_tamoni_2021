@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from paper_tables import COLS, TABLE1, TABLE2, all_rows
+from paper_tables import COLS, REPLICATION_TOLERANCE_PP, TABLE1, TABLE2, all_rows
 from settings import config
 
 OUTPUT_DIR = Path(config("OUTPUT_DIR"))
@@ -69,6 +69,17 @@ def r2_reconciliation():
     return pd.DataFrame(rows), runs
 
 
+def mag_cell(gap, tol=REPLICATION_TOLERANCE_PP):
+    r"""Format a mean absolute gap, in bold when the row matches (gap within ``tol`` pp).
+
+    >>> mag_cell(2.44), mag_cell(5.0), mag_cell(7.71), mag_cell(float("nan"))
+    ('\\textbf{2.4}', '\\textbf{5.0}', '7.7', '')
+    """
+    if pd.isna(gap):
+        return ""
+    return rf"\textbf{{{gap:.1f}}}" if gap <= tol else f"{gap:.1f}"
+
+
 def r2_latex(df):
     lines = [
         r"\begin{tabular}{lrrrrrr}",
@@ -82,17 +93,14 @@ def r2_latex(df):
         lines.append(rf"\multicolumn{{7}}{{l}}{{\textit{{{table}}}}} \\")
         for _, r in block.iterrows():
             cells = [
-                r[c]
-                for c in (
-                    "orig_paper_EW",
-                    "orig_ours_EW",
-                    "orig_mean_abs_gap",
-                    "corr_paper_EW",
-                    "corr_ours_EW",
-                    "corr_mean_abs_gap",
-                )
+                f(r["orig_paper_EW"]),
+                f(r["orig_ours_EW"]),
+                mag_cell(r["orig_mean_abs_gap"]),  # bold: within the replication tolerance
+                f(r["corr_paper_EW"]),
+                f(r["corr_ours_EW"]),
+                mag_cell(r["corr_mean_abs_gap"]),
             ]
-            lines.append(rf"\quad {r['label']} & " + " & ".join(map(f, cells)) + r" \\")
+            lines.append(rf"\quad {r['label']} & " + " & ".join(cells) + r" \\")
         lines.append(r"\midrule")
     lines[-1] = r"\bottomrule"
     lines += [
@@ -102,6 +110,7 @@ def r2_latex(df):
         "% gap (MAG, pp) between our R2OOS and the published value across the six",
         "% maturities. Original timing = look-ahead training window as in the",
         "% published paper; corrigendum timing = training targets realized by t.",
+        f"% Bold MAG: within the {REPLICATION_TOLERANCE_PP:.0f} pp replication tolerance.",
     ]
     return "\n".join(lines)
 

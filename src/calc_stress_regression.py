@@ -125,13 +125,6 @@ TABLE_NOTES = {"stress_regression_r2oos": ("Equal-weighted bond portfolio. R2OOS
                                                  "against the null model."),
                "stress_regression_coefficients": COEF_NOTE}
 SAMPLE_LABELS = {"": "1989:01–2017:12", "_ext": "1989:01–2024:12"}  # as in the report's tables
-BOTH_SAMPLES_NOTE = ("Equal-weighted bond portfolio. $\\Delta R^2_{OOS}$: $R^2_{OOS}$ of the model with "
-                     "the credit-stress indicator minus that of the same regression without it, in pp; positive "
-                     "values mean the indicator improves the forecasts. \\emph{CW $p$}: one-sided Clark--West "
-                     "$p$-value of the same comparison (Newey--West, 12 lags). $\\gamma$: the indicator's fitted "
-                     "coefficient in pp of annual excess return, averaged over forecast origins; the interaction "
-                     "model has no comparable coefficient. NBER dates are announced months later, which favours "
-                     "the recession dummy.")
 
 
 ########################################################
@@ -422,7 +415,9 @@ def both_samples_table(scores, coefficients):
 
 def both_samples_latex(table):
     """
-    Write the two-sample Test 2 table as LaTeX: one block of columns per sample, with the note under it.
+    Write the two-sample Test 2 table as LaTeX: one block of columns per sample.
+
+    The note is written in the report, under the table, in the same style as the report's other notes.
 
     The sensitivity-grid rows are shortened to their rule, since every one of them is "PCA(10) + rule vs. PCA(10)".
 
@@ -430,13 +425,13 @@ def both_samples_latex(table):
         table (pd.DataFrame): Output of ``both_samples_table``.
 
     Returns:
-        str: A ``threeparttable`` holding the tabular and its note.
+        str: The tabular.
     """
     samples = list(table.columns.get_level_values("sample").unique())
     header = " & ".join(f"\\multicolumn{{3}}{{c}}{{{latex_text(sample)}}}" for sample in samples)
     rules = "".join(f"\\cmidrule(lr){{{3 + 3 * i}-{5 + 3 * i}}}" for i in range(len(samples)))
     stats = " & ".join(["$\\Delta R^2_{OOS}$ (pp) & CW $p$ & $\\gamma$ (pp)"] * len(samples))
-    lines = ["\\begin{threeparttable}", f"\\begin{{tabular}}{{ll{'rrr' * len(samples)}}}", "\\toprule",
+    lines = [f"\\begin{{tabular}}{{ll{'rrr' * len(samples)}}}", "\\toprule",
              f" & & {header} \\\\", rules, f"Group & Comparison & {stats} \\\\", "\\midrule"]
     previous_group = None
     for (group, comparison), row in table.iterrows():
@@ -452,8 +447,7 @@ def both_samples_latex(table):
         label = group_label if group != previous_group else ""
         lines.append(" & ".join([label, latex_text(comparison).replace("%", "\\%"), *cells]) + " \\\\")
         previous_group = group
-    lines += ["\\bottomrule", "\\end{tabular}", "\\begin{tablenotes}\\footnotesize",
-              f"\\item \\textit{{Note:}} {BOTH_SAMPLES_NOTE}", "\\end{tablenotes}", "\\end{threeparttable}", ""]
+    lines += ["\\bottomrule", "\\end{tabular}", ""]
     return "\n".join(lines)
 
 

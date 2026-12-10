@@ -271,7 +271,7 @@ def plot(data, path):
     ax.axhline(0, color="grey", lw=0.6)
     ax.set_ylabel("10-year excess return over the next 12 months (%)")
     ax.set_xlabel("Forecast origin")
-    ax.legend(fontsize=8, ncol=2, loc="lower left")
+    ax.legend(fontsize=8, ncol=2, loc="lower right")
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)

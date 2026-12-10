@@ -50,6 +50,9 @@ def numbers(output_dir=OUTPUT_DIR):
         out[f"MedianGapNN{name}"] = f"{gap[nn].median():.1f}"
         out[f"NRows{name}"] = f"{gap.notna().sum()}"
         out[f"NRowsWithinTol{name}"] = f"{(gap <= tol).sum()}"
+        signed = rec[f"{tag}_ours_EW"] - rec[f"{tag}_paper_EW"]  # the MAG above is unsigned; this gives the direction
+        out[f"NNRows{name}"] = f"{signed[nn].notna().sum()}"
+        out[f"NNBelowPaper{name}"] = f"{(signed[nn] < 0).sum()}"
     out["ReplicationTolerance"] = f"{tol:.0f}"
 
     hybrid = rec.set_index("model").loc["NN3L_macro_direct"]
@@ -117,6 +120,9 @@ def numbers(output_dir=OUTPUT_DIR):
     for sample, name in (("paper", "NOrigins"), ("extended", "NOriginsExt")):
         end = SAMPLES[sample]["end"]
         out[name] = f"{len(pd.period_range(oos_start, end, freq='M'))}"
+    ext_end = pd.Period(SAMPLES["extended"]["end"], freq="M")
+    out["ExtEnd"] = ym(ext_end)
+    out["ExtReturnsEnd"] = ym(ext_end + 12)  # the last origin's 12-month return is realized a year later
     out["NNMC"] = str(config("BBT_NN_NMC", cast=int))
     out["NNAvg"] = str(config("BBT_NN_NAVG", cast=int))
     out["OOSStart"] = ym(config("BBT_OOS_START"))
@@ -223,6 +229,9 @@ def crisis_numbers(output_dir=OUTPUT_DIR):
     out.update(stress_numbers(output_dir, "_ext", "StressExt"))
     out.update(regime_numbers(output_dir, "", "Regime"))
     out.update(regime_numbers(output_dir, "_ext", "RegimeExt"))
+    # Robustness: forward-rate-only networks against PCA(10), matched information sets
+    out.update(regime_numbers(output_dir, "", "RegimeFwd", matched=True))
+    out.update(regime_numbers(output_dir, "_ext", "RegimeExtFwd", matched=True))
     out["RegimeExtNStressAdded"] = f"{int(out['RegimeExtNStress']) - int(out['RegimeNStress'])}"
     return out
 
@@ -379,35 +388,42 @@ def stress_numbers(output_dir, suffix, prefix):
     return out
 
 
-def regime_numbers(output_dir, suffix, prefix):
+def regime_numbers(output_dir, suffix, prefix, matched=False):
     """Macros for Test 1 (#14) on one sample, equal-weighted portfolio.
 
     Args:
         output_dir (Path): Where ``calc_crisis_regimes.py`` wrote its tables.
         suffix (str): ``""`` for the paper sample, ``"_ext"`` for the extension.
         prefix (str): Start of every macro name, e.g. ``"Regime"``.
+        matched (bool): Read the matched-information robustness tables
+            (forward-rate-only networks against PCA(10)) instead of the
+            pre-registered pair.
 
     Returns:
         dict: Macro name -> text. ``Gap`` is the network combination's R2OOS
             minus the linear benchmark's, in percentage points.
     """
-    from calc_crisis_regimes import MAIN_SPLIT, MODELS, SPLITS
+    from calc_crisis_regimes import MAIN_SPLIT, MATCHED_MODELS, MODELS, SPLITS
 
-    nn, linear = MODELS
-    table = pd.read_csv(output_dir / f"crisis_regime_r2oos{suffix}.csv", index_col=[0, 1, 2])
+    nn, linear = MATCHED_MODELS if matched else MODELS
+    r2_name, drop_name = (("crisis_regime_matched", "crisis_regime_drop_one_matched") if matched
+                          else ("crisis_regime_r2oos", "crisis_regime_drop_one"))
+    table = pd.read_csv(output_dir / f"{r2_name}{suffix}.csv", index_col=[0, 1, 2])
     out = {}
     for split_name, column in (("", MAIN_SPLIT), ("Vix", "vix_stress_flag"), ("Safe", "safe_haven_regime")):
         split = table.loc[SPLITS[column]]
         for regime in ("Stress", "Normal"):
             nn_r2, linear_r2 = split.loc[(regime, nn), "EW"], split.loc[(regime, linear), "EW"]
             out[f"{prefix}{split_name}Gap{regime}"] = signed(nn_r2 - linear_r2, 1)
-            if not split_name:
+            if split_name:
+                out[f"{prefix}{split_name}NN{regime}"] = signed(nn_r2, 1)
+            else:
                 out[f"{prefix}NN{regime}"] = signed(nn_r2, 1)
                 out[f"{prefix}Lin{regime}"] = signed(linear_r2, 1)
                 out[f"{prefix}N{regime}"] = f"{int(split.loc[(regime, nn), 'months'])}"
     out[f"{prefix}NRuns"] = f"{int(table.loc[(SPLITS[MAIN_SPLIT], 'Stress', nn), 'stress runs'])}"
 
-    drop = pd.read_csv(output_dir / f"crisis_regime_drop_one{suffix}.csv", index_col=0).iloc[1:]  # row 0: none dropped
+    drop = pd.read_csv(output_dir / f"{drop_name}{suffix}.csv", index_col=0).iloc[1:]  # row 0: none dropped
     gap = drop[f"{nn} minus {linear}"]
     out[f"{prefix}DropGapMin"] = f"{gap.min():.0f}"
     out[f"{prefix}DropGapMax"] = f"{gap.max():.0f}"
